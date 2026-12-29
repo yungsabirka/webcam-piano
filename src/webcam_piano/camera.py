@@ -20,7 +20,9 @@ class Frame:
     number: int
 
 
-def open_capture(index: int, width: int = 1280, height: int = 720) -> cv2.VideoCapture:
+def open_capture(
+    index: int, width: int = 1280, height: int = 720, pixel_format: str = "MJPG"
+) -> cv2.VideoCapture:
     # DirectShow opens much faster than the Windows default.
     backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
     capture = cv2.VideoCapture(index, backend)
@@ -31,11 +33,32 @@ def open_capture(index: int, width: int = 1280, height: int = 720) -> cv2.VideoC
             "or choose another one with --camera 1."
         )
     # Many webcams reach 30 frames per second at this size only with MJPG.
-    capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*"MJPG"))
+    capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*pixel_format))
     capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     capture.set(cv2.CAP_PROP_FPS, 30)
     return capture
+
+
+def pixel_format_of(capture) -> str:
+    """The format the camera really uses, which can differ from the one asked for."""
+    code = int(capture.get(cv2.CAP_PROP_FOURCC))
+    text = "".join(chr((code >> shift) & 0xFF) for shift in (0, 8, 16, 24))
+    return text if text.isascii() and text.isprintable() else "unknown"
+
+
+def measure_frame_rate(capture, seconds: float = 2, warm_up: int = 10) -> float:
+    """Read frames as fast as the camera sends them and return the frames per second."""
+    for _ in range(warm_up):
+        if not capture.read()[0]:
+            raise CameraError("The camera stopped sending images.")
+    frames = 0
+    started = perf_counter()
+    while (elapsed := perf_counter() - started) < seconds:
+        if not capture.read()[0]:
+            raise CameraError("The camera stopped sending images.")
+        frames += 1
+    return frames / elapsed
 
 
 class Camera:

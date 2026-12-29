@@ -1,9 +1,11 @@
 import threading
+import time
 
+import cv2
 import numpy as np
 import pytest
 
-from webcam_piano.camera import Camera, CameraError
+from webcam_piano.camera import Camera, CameraError, measure_frame_rate, pixel_format_of
 
 
 class FakeCapture:
@@ -50,3 +52,35 @@ def test_reports_a_camera_that_hangs():
         with pytest.raises(CameraError):
             camera.next_frame(timeout=0.05)
         capture.allowed.release()
+
+
+class SteadyCapture:
+    """Sends a frame every 20 ms, in the given format."""
+
+    def __init__(self, code: int = 0):
+        self.code = code
+
+    def read(self):
+        time.sleep(0.02)
+        return True, np.zeros((2, 2, 3), np.uint8)
+
+    def get(self, prop):
+        return float(self.code)
+
+
+def test_measures_the_frame_rate():
+    rate = measure_frame_rate(SteadyCapture(), seconds=0.3, warm_up=1)
+    # Sleeping can take longer than asked on a busy computer, but never much less.
+    assert 5 < rate < 55
+
+
+def test_a_failing_camera_cannot_be_measured():
+    capture = FakeCapture(frames=0)
+    capture.allowed.release()
+    with pytest.raises(CameraError):
+        measure_frame_rate(capture)
+
+
+def test_reads_the_pixel_format():
+    assert pixel_format_of(SteadyCapture(cv2.VideoWriter.fourcc(*"MJPG"))) == "MJPG"
+    assert pixel_format_of(SteadyCapture(0)) == "unknown"

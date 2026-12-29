@@ -41,6 +41,7 @@ The webcam faces you, so the app turns its picture around to match your own view
 | --- | --- |
 | `--camera 1` | Uses another camera |
 | `--no-rotate` | Starts with the picture as the camera sees it |
+| `--camera-test` | Measures how fast the camera is in several modes |
 | `--check` | Only checks that everything is installed |
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.

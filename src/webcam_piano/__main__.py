@@ -23,9 +23,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--no-rotate", action="store_true", help="show the picture as the camera sees it"
     )
+    parser.add_argument(
+        "--camera-test", action="store_true", help="measure the camera's speed in several modes"
+    )
     args = parser.parse_args(argv)
     if args.check:
         return check()
+    if args.camera_test:
+        return test_camera(args.camera)
     return show_camera(args.camera, rotate=not args.no_rotate)
 
 
@@ -40,6 +45,36 @@ def check() -> int:
         return 1
     print("Everything is installed.")
     return 0
+
+
+def test_camera(index: int) -> int:
+    from webcam_piano.camera import (
+        CameraError,
+        measure_frame_rate,
+        open_capture,
+        pixel_format_of,
+    )
+
+    print("Testing the camera, this takes about 20 seconds...")
+    print("Asked for           Got                 Frames per second")
+    worked = False
+    for width, height in ((1280, 720), (640, 480)):
+        for pixel_format in ("MJPG", "YUY2"):
+            asked = f"{width}x{height} {pixel_format}"
+            try:
+                capture = open_capture(index, width, height, pixel_format)
+                try:
+                    rate = measure_frame_rate(capture)
+                    got_height, got_width = capture.read()[1].shape[:2]
+                    got = f"{got_width}x{got_height} {pixel_format_of(capture)}"
+                finally:
+                    capture.release()
+            except CameraError as error:
+                print(f"{asked:<20}{error}")
+                continue
+            print(f"{asked:<20}{got:<20}{rate:.1f}")
+            worked = True
+    return 0 if worked else 1
 
 
 def show_camera(index: int, rotate: bool) -> int:
