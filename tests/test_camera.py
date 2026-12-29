@@ -5,7 +5,14 @@ import cv2
 import numpy as np
 import pytest
 
-from webcam_piano.camera import Camera, CameraError, measure_frame_rate, pixel_format_of
+from webcam_piano.camera import (
+    Camera,
+    CameraError,
+    configure,
+    measure_frame_rate,
+    pixel_format_of,
+    short_exposure,
+)
 
 
 class FakeCapture:
@@ -84,3 +91,31 @@ def test_a_failing_camera_cannot_be_measured():
 def test_reads_the_pixel_format():
     assert pixel_format_of(SteadyCapture(cv2.VideoWriter.fourcc(*"MJPG"))) == "MJPG"
     assert pixel_format_of(SteadyCapture(0)) == "unknown"
+
+
+class WindowsCapture:
+    """Copies how OpenCV's DirectShow camera forgets the format when other settings change."""
+
+    def __init__(self):
+        self.settings = {}
+
+    def set(self, prop, value):
+        self.settings[prop] = value
+        if prop in (cv2.CAP_PROP_FPS, cv2.CAP_PROP_FRAME_WIDTH, cv2.CAP_PROP_FRAME_HEIGHT):
+            self.settings.pop(cv2.CAP_PROP_FOURCC, None)
+
+
+def test_keeps_the_pixel_format_on_windows():
+    capture = WindowsCapture()
+    configure(capture, 1280, 720, "MJPG")
+    assert capture.settings[cv2.CAP_PROP_FOURCC] == cv2.VideoWriter.fourcc(*"MJPG")
+    assert capture.settings[cv2.CAP_PROP_FRAME_WIDTH] == 1280
+    assert capture.settings[cv2.CAP_PROP_FPS] == 30
+
+
+def test_exposure_returns_to_automatic_after_an_error():
+    capture = WindowsCapture()
+    with pytest.raises(CameraError), short_exposure(capture):
+        assert capture.settings[cv2.CAP_PROP_AUTO_EXPOSURE] == 0
+        raise CameraError
+    assert capture.settings[cv2.CAP_PROP_AUTO_EXPOSURE] == 1

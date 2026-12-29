@@ -3,6 +3,7 @@
 import argparse
 import platform
 import sys
+from contextlib import nullcontext
 
 from webcam_piano import __version__
 from webcam_piano.environment import check_libraries
@@ -53,27 +54,40 @@ def test_camera(index: int) -> int:
         measure_frame_rate,
         open_capture,
         pixel_format_of,
+        short_exposure,
     )
 
-    print("Testing the camera, this takes about 20 seconds...")
-    print("Asked for           Got                 Frames per second")
+    modes = [
+        (1280, 720, "MJPG", False),
+        (1280, 720, "MJPG", True),
+        (1280, 720, "YUY2", False),
+        (640, 480, "MJPG", False),
+        (640, 480, "YUY2", False),
+        (640, 480, "YUY2", True),
+    ]
+    row = "{:<16}{:<11}{:<16}{:<8}{}"
+    print("Testing the camera, this takes about 30 seconds...")
+    print(row.format("Asked for", "Exposure", "Got", "FPS", "Brightness (0-255)"))
     worked = False
-    for width, height in ((1280, 720), (640, 480)):
-        for pixel_format in ("MJPG", "YUY2"):
-            asked = f"{width}x{height} {pixel_format}"
+    for width, height, pixel_format, short in modes:
+        asked = f"{width}x{height} {pixel_format}"
+        exposure = "short" if short else "automatic"
+        try:
+            capture = open_capture(index, width, height, pixel_format)
             try:
-                capture = open_capture(index, width, height, pixel_format)
-                try:
+                with short_exposure(capture) if short else nullcontext():
                     rate = measure_frame_rate(capture)
-                    got_height, got_width = capture.read()[1].shape[:2]
-                    got = f"{got_width}x{got_height} {pixel_format_of(capture)}"
-                finally:
-                    capture.release()
-            except CameraError as error:
-                print(f"{asked:<20}{error}")
-                continue
-            print(f"{asked:<20}{got:<20}{rate:.1f}")
-            worked = True
+                    ok, image = capture.read()
+                    if not ok:
+                        raise CameraError("The camera stopped sending images.")
+                got = f"{image.shape[1]}x{image.shape[0]} {pixel_format_of(capture)}"
+            finally:
+                capture.release()
+        except CameraError as error:
+            print(f"{asked:<16}{exposure:<11}{error}")
+            continue
+        print(row.format(asked, exposure, got, f"{rate:.1f}", f"{image.mean():.0f}"))
+        worked = True
     return 0 if worked else 1
 
 

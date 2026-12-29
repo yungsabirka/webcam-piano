@@ -2,6 +2,7 @@
 
 import sys
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -32,12 +33,28 @@ def open_capture(
             f"Could not open camera {index}. Close other apps that use it, "
             "or choose another one with --camera 1."
         )
-    # Many webcams reach 30 frames per second at this size only with MJPG.
-    capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*pixel_format))
+    configure(capture, width, height, pixel_format)
+    return capture
+
+
+def configure(capture, width: int, height: int, pixel_format: str) -> None:
+    # Many webcams reach 30 frames per second at 1280x720 only with MJPG. The format
+    # must come last: on Windows, OpenCV drops it when the size or rate changes.
+    capture.set(cv2.CAP_PROP_FPS, 30)
     capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    capture.set(cv2.CAP_PROP_FPS, 30)
-    return capture
+    capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*pixel_format))
+
+
+@contextmanager
+def short_exposure(capture):
+    """Stop the camera from slowing down in the dark, then return it to automatic."""
+    capture.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0)
+    capture.set(cv2.CAP_PROP_EXPOSURE, -6)  # 2 to the power of -6, so 1/64 second
+    try:
+        yield
+    finally:
+        capture.set(cv2.CAP_PROP_AUTO_EXPOSURE, 1)
 
 
 def pixel_format_of(capture) -> str:
