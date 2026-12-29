@@ -1,0 +1,84 @@
+"""Reads the webcam in the background and keeps only the newest frame."""
+
+import sys
+import threading
+from dataclasses import dataclass
+from time import perf_counter
+
+import cv2
+import numpy as np
+
+
+class CameraError(Exception):
+    """The webcam could not be opened, or it stopped sending images."""
+
+
+@dataclass(frozen=True)
+class Frame:
+    image: np.ndarray  # BGR, as OpenCV delivers it
+    time: float  # seconds, from time.perf_counter()
+    number: int
+
+
+def open_capture(index: int, width: int = 1280, height: int = 720) -> cv2.VideoCapture:
+    # DirectShow opens much faster than the Windows default.
+    backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
+    capture = cv2.VideoCapture(index, backend)
+    if not capture.isOpened():
+        capture.release()
+        raise CameraError(
+            f"Could not open camera {index}. Close other apps that use it, "
+            "or choose another one with --camera 1."
+        )
+    # Many webcams reach 30 frames per second at this size only with MJPG.
+    capture.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*"MJPG"))
+    capture.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    capture.set(cv2.CAP_PROP_FPS, 30)
+    return capture
+
+
+class Camera:
+    """Use as a context manager. Takes any object with OpenCV's read() and release()."""
+
+    def __init__(self, capture):
+        self._capture = capture
+        self._changed = threading.Condition()
+        self._latest: Frame | None = None
+        self._running = True
+        self._thread = threading.Thread(target=self._read_frames, daemon=True)
+
+    def __enter__(self) -> "Camera":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info) -> None:
+        self._running = False
+        self._thread.join(timeout=2)
+        # Releasing while a read is still stuck can crash OpenCV.
+        if not self._thread.is_alive():
+            self._capture.release()
+
+    def next_frame(self, after: int = 0, timeout: float = 5) -> Frame:
+        """Wait for a frame newer than number `after`. Older unread frames are skipped."""
+
+        def ready() -> bool:
+            return not self._running or (self._latest is not None and self._latest.number > after)
+
+        with self._changed:
+            arrived = self._changed.wait_for(ready, timeout)
+            if not arrived or self._latest is None or self._latest.number <= after:
+                raise CameraError("The camera stopped sending images.")
+            return self._latest
+
+    def _read_frames(self) -> None:
+        number = 0
+        while self._running:
+            ok, image = self._capture.read()
+            with self._changed:
+                if ok:
+                    number += 1
+                    self._latest = Frame(image, perf_counter(), number)
+                else:
+                    self._running = False
+                self._changed.notify_all()

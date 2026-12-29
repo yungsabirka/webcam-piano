@@ -1,0 +1,86 @@
+"""The window that shows the webcam image with the hand points on it."""
+
+from collections import deque
+from time import perf_counter
+
+import cv2
+import numpy as np
+
+from webcam_piano.camera import Camera
+from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, HandTracker
+
+WINDOW = "webcam-piano"
+LINE_COLOR = (200, 200, 200)
+POINT_COLOR = (80, 160, 255)
+FINGERTIP_COLOR = (80, 230, 80)
+KEY_ESCAPE = 27
+
+
+class FrameRate:
+    """Average frames per second over the last few frames."""
+
+    def __init__(self, window: int = 30):
+        self._times: deque[float] = deque(maxlen=window + 1)
+
+    def add(self, time: float) -> None:
+        self._times.append(time)
+
+    @property
+    def value(self) -> float:
+        if len(self._times) < 2 or self._times[-1] <= self._times[0]:
+            return 0.0
+        return (len(self._times) - 1) / (self._times[-1] - self._times[0])
+
+
+def draw_hand(image: np.ndarray, points: np.ndarray) -> None:
+    pixels = [(round(x), round(y)) for x, y in points.tolist()]
+    for start, end in CONNECTIONS:
+        cv2.line(image, pixels[start], pixels[end], LINE_COLOR, 2, cv2.LINE_AA)
+    for index, pixel in enumerate(pixels):
+        is_tip = index in FINGERTIPS
+        color = FINGERTIP_COLOR if is_tip else POINT_COLOR
+        cv2.circle(image, pixel, 7 if is_tip else 4, color, cv2.FILLED, cv2.LINE_AA)
+
+
+def draw_text(image: np.ndarray, text: str, line: int) -> None:
+    position = (12, 30 * line)
+    # A dark outline keeps the text readable on any background.
+    for color, thickness in (((0, 0, 0), 4), ((255, 255, 255), 1)):
+        cv2.putText(
+            image, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, thickness, cv2.LINE_AA
+        )
+
+
+def run(camera: Camera, tracker: HandTracker, rotate: bool = True) -> None:
+    """Show the camera until the user presses Q or Esc, or closes the window."""
+    frame_rate = FrameRate()
+    number = 0
+    try:
+        while True:
+            frame = camera.next_frame(after=number)
+            number = frame.number
+            # The webcam faces the player, so its picture of the table is upside down.
+            image = cv2.rotate(frame.image, cv2.ROTATE_180) if rotate else frame.image.copy()
+
+            started = perf_counter()
+            hands = tracker.find_hands(image, frame.time)
+            tracking_ms = (perf_counter() - started) * 1000
+            frame_rate.add(perf_counter())
+
+            for hand in hands:
+                draw_hand(image, hand)
+            height, width = image.shape[:2]
+            draw_text(image, f"{frame_rate.value:.0f} FPS at {width}x{height}", line=1)
+            draw_text(image, f"Tracking {tracking_ms:.0f} ms, hands: {len(hands)}", line=2)
+            draw_text(image, "R: rotate   Q: quit", line=3)
+            cv2.imshow(WINDOW, image)
+
+            key = cv2.waitKey(1) & 0xFF
+            if key in (ord("q"), ord("Q"), KEY_ESCAPE):
+                return
+            if key in (ord("r"), ord("R")):
+                rotate = not rotate
+            if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+                return
+    finally:
+        cv2.destroyAllWindows()

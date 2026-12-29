@@ -18,15 +18,15 @@ def test_missing_library_is_reported():
     assert "not_a_library" in status.error
 
 
-def test_app_starts(capsys):
-    assert main([]) == 0
+def test_check_passes(capsys):
+    assert main(["--check"]) == 0
     output = capsys.readouterr().out
     assert __version__ in output
     assert "Everything is installed." in output
 
 
-def test_app_fails_when_a_library_is_broken(monkeypatch, capsys):
+def test_check_fails_when_a_library_is_broken(monkeypatch, capsys):
     broken = [LibraryStatus("mediapipe", error="DLL load failed")]
     monkeypatch.setattr("webcam_piano.__main__.check_libraries", lambda: broken)
-    assert main([]) == 1
+    assert main(["--check"]) == 1
     assert "mediapipe: FAILED (DLL load failed)" in capsys.readouterr().out
