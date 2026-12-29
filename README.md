@@ -35,6 +35,8 @@ Tilt the laptop screen forward until the webcam sees your hands on the table, th
 
 A window shows the webcam with 21 points on each hand and the frame rate. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
 
+At the start, the app checks whether hand tracking is faster on the GPU or the CPU and uses the faster one. If the GPU does not work, it uses the CPU.
+
 Press **R** to turn the picture around, which matches your own view of the table, and **Q** to quit.
 
 | Option | What it does |
@@ -42,6 +44,8 @@ Press **R** to turn the picture around, which matches your own view of the table
 | `--camera 1` | Uses another camera |
 | `--rotate` | Starts with the picture turned around |
 | `--camera-test` | Measures how fast the camera is in several modes |
+| `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
+| `--device-test` | Compares hand tracking on the GPU and the CPU |
 | `--check` | Only checks that everything is installed |
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.
