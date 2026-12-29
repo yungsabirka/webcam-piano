@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
         "--camera", type=int, default=0, metavar="N", help="camera number (default: 0)"
     )
     parser.add_argument(
-        "--no-rotate", action="store_true", help="show the picture as the camera sees it"
+        "--rotate", action="store_true", help="start with the picture turned upside down"
     )
     parser.add_argument(
         "--camera-test", action="store_true", help="measure the camera's speed in several modes"
@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
         return check()
     if args.camera_test:
         return test_camera(args.camera)
-    return show_camera(args.camera, rotate=not args.no_rotate)
+    return show_camera(args.camera, rotate=args.rotate)
 
 
 def check() -> int:
@@ -50,6 +50,7 @@ def check() -> int:
 
 def test_camera(index: int) -> int:
     from webcam_piano.camera import (
+        BACKENDS,
         CameraError,
         measure_frame_rate,
         open_capture,
@@ -60,34 +61,33 @@ def test_camera(index: int) -> int:
     modes = [
         (1280, 720, "MJPG", False),
         (1280, 720, "MJPG", True),
-        (1280, 720, "YUY2", False),
-        (640, 480, "MJPG", False),
         (640, 480, "YUY2", False),
-        (640, 480, "YUY2", True),
     ]
-    row = "{:<16}{:<11}{:<16}{:<8}{}"
-    print("Testing the camera, this takes about 30 seconds...")
-    print(row.format("Asked for", "Exposure", "Got", "FPS", "Brightness (0-255)"))
+    row = "{:<17}{:<15}{:<11}{:<15}{:<6}{}"
+    print("Testing the camera, this can take a minute...")
+    print(row.format("Windows system", "Asked for", "Exposure", "Got", "FPS", "Brightness (0-255)"))
     worked = False
-    for width, height, pixel_format, short in modes:
-        asked = f"{width}x{height} {pixel_format}"
-        exposure = "short" if short else "automatic"
-        try:
-            capture = open_capture(index, width, height, pixel_format)
+    for backend in BACKENDS:
+        for width, height, pixel_format, short in modes:
+            asked = f"{width}x{height} {pixel_format}"
+            exposure = "short" if short else "automatic"
             try:
-                with short_exposure(capture) if short else nullcontext():
-                    rate = measure_frame_rate(capture)
-                    ok, image = capture.read()
-                    if not ok:
-                        raise CameraError("The camera stopped sending images.")
-                got = f"{image.shape[1]}x{image.shape[0]} {pixel_format_of(capture)}"
-            finally:
-                capture.release()
-        except CameraError as error:
-            print(f"{asked:<16}{exposure:<11}{error}")
-            continue
-        print(row.format(asked, exposure, got, f"{rate:.1f}", f"{image.mean():.0f}"))
-        worked = True
+                capture = open_capture(index, width, height, pixel_format, backend)
+                try:
+                    with short_exposure(capture) if short else nullcontext():
+                        rate = measure_frame_rate(capture)
+                        ok, image = capture.read()
+                        if not ok:
+                            raise CameraError("The camera stopped sending images.")
+                    got = f"{image.shape[1]}x{image.shape[0]} {pixel_format_of(capture)}"
+                finally:
+                    capture.release()
+            except CameraError as error:
+                print(f"{backend:<17}{asked:<15}{exposure:<11}{error}")
+                continue
+            brightness = f"{image.mean():.0f}"
+            print(row.format(backend, asked, exposure, got, f"{rate:.1f}", brightness))
+            worked = True
     return 0 if worked else 1
 
 

@@ -59,7 +59,7 @@ def draw_status(image: np.ndarray, lines: list[str]) -> None:
         )
 
 
-def run(camera: Camera, tracker: HandTracker, rotate: bool = True) -> None:
+def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
     number = 0
@@ -67,7 +67,8 @@ def run(camera: Camera, tracker: HandTracker, rotate: bool = True) -> None:
         while True:
             frame = camera.next_frame(after=number)
             number = frame.number
-            # The webcam faces the player, so its picture of the table is upside down.
+            # The webcam faces the player, so turning its picture around shows the table
+            # as the player sees it.
             image = cv2.rotate(frame.image, cv2.ROTATE_180) if rotate else frame.image.copy()
 
             started = perf_counter()

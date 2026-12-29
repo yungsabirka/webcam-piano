@@ -35,12 +35,12 @@ Tilt the laptop screen forward until the webcam sees your hands on the table, th
 
 A window shows the webcam with 21 points on each hand and the frame rate. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
 
-The webcam faces you, so the app turns its picture around to match your own view of the table. Press **R** to turn it back and **Q** to quit.
+Press **R** to turn the picture around, which matches your own view of the table, and **Q** to quit.
 
 | Option | What it does |
 | --- | --- |
 | `--camera 1` | Uses another camera |
-| `--no-rotate` | Starts with the picture as the camera sees it |
+| `--rotate` | Starts with the picture turned around |
 | `--camera-test` | Measures how fast the camera is in several modes |
 | `--check` | Only checks that everything is installed |
 

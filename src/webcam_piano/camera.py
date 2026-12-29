@@ -1,13 +1,26 @@
 """Reads the webcam in the background and keeps only the newest frame."""
 
+import os
 import sys
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from time import perf_counter
 
-import cv2
-import numpy as np
+# Without this, opening a webcam through Media Foundation can take a minute. OpenCV
+# reads it when it loads, so it has to be set before the import.
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")
+
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+# DirectShow comes first because it opens a camera much faster.
+BACKENDS = (
+    {"DirectShow": cv2.CAP_DSHOW, "MediaFoundation": cv2.CAP_MSMF}
+    if sys.platform == "win32"
+    else {"default": cv2.CAP_ANY}
+)
+DEFAULT_BACKEND = next(iter(BACKENDS))
 
 
 class CameraError(Exception):
@@ -22,11 +35,13 @@ class Frame:
 
 
 def open_capture(
-    index: int, width: int = 1280, height: int = 720, pixel_format: str = "MJPG"
+    index: int,
+    width: int = 1280,
+    height: int = 720,
+    pixel_format: str = "MJPG",
+    backend: str = DEFAULT_BACKEND,
 ) -> cv2.VideoCapture:
-    # DirectShow opens much faster than the Windows default.
-    backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
-    capture = cv2.VideoCapture(index, backend)
+    capture = cv2.VideoCapture(index, BACKENDS[backend])
     if not capture.isOpened():
         capture.release()
         raise CameraError(
