@@ -42,12 +42,20 @@ def draw_hand(image: np.ndarray, points: np.ndarray) -> None:
         cv2.circle(image, pixel, 7 if is_tip else 4, color, cv2.FILLED, cv2.LINE_AA)
 
 
-def draw_text(image: np.ndarray, text: str, line: int) -> None:
-    position = (12, 30 * line)
-    # A dark outline keeps the text readable on any background.
-    for color, thickness in (((0, 0, 0), 4), ((255, 255, 255), 1)):
+def draw_status(image: np.ndarray, lines: list[str]) -> None:
+    # A dark panel keeps the text readable on any background.
+    panel = image[: 30 * len(lines) + 12, :380]
+    panel[:] = panel // 4
+    for row, line in enumerate(lines, start=1):
         cv2.putText(
-            image, text, position, cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, thickness, cv2.LINE_AA
+            image,
+            line,
+            (12, 30 * row),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (255, 255, 255),
+            1,
+            cv2.LINE_AA,
         )
 
 
@@ -70,9 +78,14 @@ def run(camera: Camera, tracker: HandTracker, rotate: bool = True) -> None:
             for hand in hands:
                 draw_hand(image, hand)
             height, width = image.shape[:2]
-            draw_text(image, f"{frame_rate.value:.0f} FPS at {width}x{height}", line=1)
-            draw_text(image, f"Tracking {tracking_ms:.0f} ms, hands: {len(hands)}", line=2)
-            draw_text(image, "R: rotate   Q: quit", line=3)
+            draw_status(
+                image,
+                [
+                    f"{frame_rate.value:.0f} FPS at {width}x{height}",
+                    f"Tracking {tracking_ms:.0f} ms, hands: {len(hands)}",
+                    "R: rotate   Q: quit",
+                ],
+            )
             cv2.imshow(WINDOW, image)
 
             key = cv2.waitKey(1) & 0xFF
