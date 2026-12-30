@@ -9,6 +9,7 @@ import numpy as np
 
 from webcam_piano.calibration import Page, PageFinder
 from webcam_piano.camera import Camera
+from webcam_piano.guided_test import GuidedTest
 from webcam_piano.hands import hand_mask
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
 from webcam_piano.paper import MARKS
@@ -16,6 +17,7 @@ from webcam_piano.pinch import Pinch
 from webcam_piano.player import Player
 from webcam_piano.recording import Recorder
 from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, INDEX_FINGERTIP, HandTracker
+from webcam_piano.video import VideoSaver
 from webcam_piano.virtual_keyboard import VirtualKeyboard
 
 WINDOW = "webcam-piano"
@@ -178,6 +180,7 @@ class Window:
         # The virtual keyboard is first drawn by the player, and fixed while playing.
         self.is_playing = use_paper
         self.show_points = True
+        self.instruction: str | None = None  # shown instead of the usual hint
         self.player = Player(synth)
         self._pinch = Pinch()
         self._mouse_is_down = False
@@ -238,6 +241,8 @@ class Window:
         return self._size - points if self.rotate else points
 
     def _what_to_do(self) -> str | None:
+        if self.instruction:
+            return self.instruction
         if self.is_playing:
             return None
         if self.keyboard.is_grabbed:
@@ -332,6 +337,8 @@ def run(
     use_paper: bool = False,
     recorder: Recorder | None = None,
     synth=None,
+    test: GuidedTest | None = None,
+    video: VideoSaver | None = None,
 ) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
@@ -356,10 +363,8 @@ def run(
             height, width = image.shape[:2]
             size = (width, height)
             recording = ", recording" if recorder else ""
-            if recorder:
-                as_camera_sees = [size - hand if turned else hand for hand in hands]
-                corners = window.corners_in_camera(size)
-                recorder.add(frame.time, as_camera_sees, size, corners)
+            if test:
+                window.instruction = test.update(frame.time, window.is_playing)
             window.draw(
                 image,
                 hands,
@@ -369,8 +374,20 @@ def run(
                 ],
                 frame.time,
             )
+            if recorder:
+                as_camera_sees = [size - hand if turned else hand for hand in hands]
+                corners = window.corners_in_camera(size)
+                details = {"playing": [key.name for key in KEYS if key in window.player.held]}
+                if test:
+                    details |= {"step": test.step, "running": test.is_running}
+                recorder.add(frame.time, as_camera_sees, size, corners, **details)
+            if video:
+                video.add(image, frame.time)
             cv2.imshow(WINDOW, image)
-            if not window.on_key(cv2.waitKey(1) & 0xFF):
+            key = cv2.waitKey(1) & 0xFF
+            if test and key == KEY_ENTER:
+                test.skip()
+            elif not window.on_key(key):
                 return
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 return

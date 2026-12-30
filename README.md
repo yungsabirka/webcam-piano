@@ -68,10 +68,21 @@ If the laptop or its screen moves, change the piano or draw it again. Press **H*
 | `--piano` | Plays with the mouse and keyboard, without the camera |
 | `--paper` | Uses the printed keyboard instead of the virtual one |
 | `--record FILE` | Saves the movements of your hands to a new file, as points and not as video |
+| `--record-test` | Asks for some movements and records them, see below |
 | `--print-keyboard` | Saves the keyboard to print as `keyboard.pdf` |
 | `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
 | `--device-test` | Compares hand tracking on the GPU and the CPU |
 | `--check` | Only checks that everything is installed |
+
+### Record a test
+
+```powershell
+.\.venv\Scripts\webcam-piano --record-test
+```
+
+Create the piano and press **Space**. The window then tells you what to do, step by step, for about a minute and a half. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
+
+The test is saved in a new folder in `recordings`: a video of the window without sound, and a file with the points on your hands and the notes that played. The video shows whatever the camera sees, so look at it before you share it. Nothing is uploaded.
 
 ### Try the piano sound
 

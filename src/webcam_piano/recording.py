@@ -1,7 +1,8 @@
 """Saves the movements of the hands to a file, as points only and never as video.
 
 The first line holds the picture's size. Every other line holds one image: its time in seconds,
-the 21 points of each hand, and the virtual keyboard's corners if they have changed. All points
+the 21 points of each hand, and what has changed since the image before: the virtual keyboard's
+corners, the notes being played, and in a guided test the step. All points
 are in pixels as the camera sees them, whichever way round the window shows them.
 """
 
@@ -25,7 +26,7 @@ class Recorder:
     def __init__(self, path: Path):
         self._file = path.open("x", encoding="utf-8")
         self._start: float | None = None
-        self._corners: list | None = None
+        self._last: dict = {"corners": None}
 
     def __enter__(self) -> "Recorder":
         return self
@@ -39,15 +40,17 @@ class Recorder:
         hands: list[np.ndarray],
         size: tuple[int, int],
         corners: np.ndarray | None = None,
+        **details,
     ) -> None:
         if self._start is None:
             self._start = time
             self._write({"size": size})
         points = [hand.round(1).tolist() for hand in hands]
         line = {"time": round(time - self._start, 4), "hands": points}
-        rounded = None if corners is None else corners.round(1).tolist()
-        if rounded != self._corners:
-            self._corners = line["corners"] = rounded
+        details["corners"] = None if corners is None else corners.round(1).tolist()
+        for name, value in details.items():
+            if name not in self._last or self._last[name] != value:
+                self._last[name] = line[name] = value
         self._write(line)
 
     def _write(self, line: dict) -> None:
