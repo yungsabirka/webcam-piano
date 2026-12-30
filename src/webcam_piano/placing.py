@@ -12,7 +12,8 @@ from webcam_piano.hands import palm_width
 from webcam_piano.tracker import INDEX_FINGERTIP
 from webcam_piano.virtual_keyboard import NARROWEST, corners_from_ends
 
-HOLD = 1.0  # seconds that a fingertip has to lie still
+HOLD = 1.0  # seconds that both fingertips have to lie still
+HOLD_ONE = 1.6  # the same for one on its own, because a resting hand often does so for a second
 SEEN = 0.75  # share of the images in that time that must show as many hands
 STILL = 0.15  # how far a fingertip may move meanwhile, in palm widths
 STEADY = 0.85  # share of the images in which it has to be that still
@@ -58,18 +59,22 @@ class FingerPlacer:
             self._looks.clear()
         look = self._look(hands, size, time)
         self._looks.append(look)
-        while time - self._looks[0].time > HOLD:
+        while time - self._looks[0].time > HOLD_ONE:
             self._looks.popleft()
         self.progress = 0.0
+        looks = [look for look in self._looks if time - look.time <= HOLD]
         # The most common one, because the camera often loses a hand for a moment.
-        self.hint = Counter(look.hint for look in self._looks).most_common(1)[0][0]
-        seen = [look for look in self._looks if look.tips is not None]
+        self.hint = Counter(look.hint for look in looks).most_common(1)[0][0]
+        seen = [look for look in looks if look.tips is not None]
         if not seen:
             self.corners = self.finger = None
             return False
         # Go by what most images show, one finger or two.
         count = Counter(len(look.tips) for look in seen).most_common(1)[0][0]
-        seen = [look for look in seen if len(look.tips) == count]
+        hold = HOLD
+        if count == 1:
+            hold, looks = HOLD_ONE, self._looks
+        seen = [look for look in looks if look.tips is not None and len(look.tips) == count]
         tips = seen[-1].tips / size
         self.finger = tips[0] if count == 1 else None
         self.corners = self._corners(tips, size)
@@ -80,8 +85,8 @@ class FingerPlacer:
         is_first_end = count == 1 and not self._is_far(tips[0])
         if still_since is None or (self.corners is None and not is_first_end):
             return False
-        self.progress = min((time - still_since) / (0.95 * HOLD), 1.0)
-        if self.progress < 1 or len(seen) < SEEN * len(self._looks):
+        self.progress = min((time - still_since) / (0.95 * hold), 1.0)
+        if self.progress < 1 or len(seen) < SEEN * len(looks):
             return False
         # The middle of all places is steadier than the last one.
         tips = np.median([look.tips for look in seen], axis=0) / size
