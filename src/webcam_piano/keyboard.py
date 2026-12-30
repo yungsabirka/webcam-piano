@@ -55,3 +55,15 @@ def key_at(x: float, y: float) -> Key | None:
         if key.contains(x, y):
             return key
     return None
+
+
+def visible_outline(key: Key) -> list[tuple[float, float]]:
+    """The corners of the part of a key that no black key covers."""
+    left, right = [(key.left, 0)], [(key.right, 0)]
+    for black in KEYS:
+        if black.is_black and not key.is_black:
+            if black.left < key.left < black.right:
+                left = [(key.left, black.bottom), (black.right, black.bottom), (black.right, 0)]
+            if black.left < key.right < black.right:
+                right = [(black.left, 0), (black.left, black.bottom), (key.right, black.bottom)]
+    return [*left, *right, (key.right, key.bottom), (key.left, key.bottom)]

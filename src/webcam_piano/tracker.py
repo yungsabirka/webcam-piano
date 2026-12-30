@@ -7,6 +7,7 @@ from mediapipe.tasks.python import vision
 
 POINTS_PER_HAND = 21
 FINGERTIPS = (4, 8, 12, 16, 20)  # thumb to little finger
+INDEX_FINGERTIP = 8
 CONNECTIONS = tuple((c.start, c.end) for c in vision.HandLandmarksConnections.HAND_CONNECTIONS)
 
 

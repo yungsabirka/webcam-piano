@@ -2,7 +2,7 @@
 
 Play a printed piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. For now, the app shows the webcam and follows your hands. The piano can be played with the mouse and keyboard, but not with your fingers yet.
+The project is at an early stage. For now, the app follows your hands and shows which printed key your index fingers are on. The piano can be played with the mouse and keyboard, but not with your fingers yet.
 
 ## Install on Windows
 
@@ -64,7 +64,9 @@ This opens one octave without the camera. Click the keys, or press **A** to **K*
 .\.venv\Scripts\webcam-piano --print-keyboard
 ```
 
-This saves `keyboard.pdf`. Print it on A4 paper at 100% (actual size) and check that the line at the bottom is 10 cm long. Put the page flat on the table with the black keys toward the laptop. The app will use the four square marks to find the keys, so keep them visible.
+This saves `keyboard.pdf`. Print it on A4 paper at 100% (actual size) and check that the line at the bottom is 10 cm long. Put the page flat on the table with the black keys toward the laptop.
+
+When you start the app, it looks for the four square marks and draws the keys over the printed ones. It needs to see all four marks at first. After that, your hands may cover some of them. If the page or the laptop moves, the app finds the page again once it sees all four marks.
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.
 

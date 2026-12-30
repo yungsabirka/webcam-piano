@@ -1,6 +1,8 @@
+import cv2
+import numpy as np
 import pytest
 
-from webcam_piano.keyboard import KEYS, key_at
+from webcam_piano.keyboard import KEYS, key_at, visible_outline
 
 
 def test_one_octave_from_c4_to_c5():
@@ -23,3 +25,21 @@ def test_black_keys_lie_on_top_of_white_ones():
 @pytest.mark.parametrize("point", [(-0.01, 0.5), (1.0, 0.5), (0.5, -0.01), (0.5, 1.0)])
 def test_finds_nothing_outside(point):
     assert key_at(*point) is None
+
+
+def test_outline_of_a_white_key_goes_around_black_ones():
+    keys = {key.name: key for key in KEYS}
+    assert len(visible_outline(keys["C5"])) == 4
+    assert len(visible_outline(keys["C#4"])) == 4
+    assert len(visible_outline(keys["C4"])) == 6
+    assert len(visible_outline(keys["D4"])) == 8
+
+
+@pytest.mark.parametrize("key", KEYS, ids=lambda key: key.name)
+def test_outline_surrounds_exactly_the_places_that_play_the_key(key):
+    outline = np.float32(visible_outline(key))
+    for x in np.linspace(0.003, 0.997, 90):
+        for y in np.linspace(0.01, 0.99, 12):
+            distance = cv2.pointPolygonTest(outline, (float(x), float(y)), True)
+            if abs(distance) > 0.001:
+                assert (distance > 0) == (key_at(x, y) == key)
