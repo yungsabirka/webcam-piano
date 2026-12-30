@@ -282,7 +282,7 @@ def test_sliding_back_and_up_a_little_does_not_end_the_slide():
 def test_turning_around_does_not_end_the_slide():
     def hands_at(time):
         x = np.interp(time, [1, 1.3, 1.5], [0, 55, 5])
-        rise = np.interp(time, [1.3, 1.5], [0, 16])
+        rise = np.interp(time, [1, 1.5], [0, 16])
         return [make_hand(400 + x, 300 - rise, tap(time, 0.5, hold=9))]
 
     assert [kind for _, kind in play(hands_at, 3, noise=0)] == ["press"]
