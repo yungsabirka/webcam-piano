@@ -260,6 +260,21 @@ def test_keyboard_comes_back_from_the_far_corner():
     assert keyboard.corners()[:, 0].min() >= -1e-6
 
 
+def test_a_keyboard_drawn_high_up_can_be_moved():
+    keyboard = VirtualKeyboard()
+    keyboard.grab(0.3, 0.1)
+    keyboard.drag(0.6, 0.35)
+    keyboard.release()
+    before = keyboard.corners()
+    keyboard.grab(0.4, 0.3)
+    for step in range(1, 31):
+        keyboard.drag(0.4 + step / 100, 0.3)
+    assert (keyboard.corners()[:, 0] > before[:, 0] + 0.2).all()
+    for step in range(1, 31):
+        keyboard.drag(0.7, 0.3 + step / 60)
+    assert keyboard.corners()[:, 1].max() > 0.7
+
+
 def test_a_corner_cannot_fold_the_keyboard():
     keyboard = placed_keyboard()
     keyboard.grab(*CORNERS[0])

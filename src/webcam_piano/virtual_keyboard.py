@@ -77,7 +77,8 @@ class VirtualKeyboard:
                 for share in (1, 0.75, 0.5, 0.25):
                     target = self._pointer + share * change
                     corners = _slide(self._corners, self._pointer, target)
-                    if _is_usable(corners):
+                    nearest, before = corners[:, 1].max(), self._corners[:, 1].max()
+                    if _is_usable(corners) and nearest >= min(HIGHEST, before - 1e-6):
                         self._corners, self._pointer = corners, target
                         break
             return
@@ -140,8 +141,6 @@ def _slide(corners: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarra
     left, right = -center * moved[:, 1], (1 - center) * moved[:, 1]
     shift = np.maximum(left - moved[:, 0], 0).max() + np.minimum(right - moved[:, 0], 0).min()
     x = center + (moved[:, 0] + shift) / np.maximum(moved[:, 1], 1e-3)
-    if y.max() < HIGHEST:
-        return corners
     return np.stack([x, y], axis=1)
 
 

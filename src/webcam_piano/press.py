@@ -27,7 +27,7 @@ class PressSettings:
     lift: float = 0.14  # how far the finger rises before the note ends
     knuckle: float = 0.0  # how much of the knuckle's own movement to leave out, from 0 to 1
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
-    settle: float = 0.3  # seconds that a new hand has to be seen before it can play
+    settle: float = 0.5  # seconds that a new hand has to be seen before it can play
     lost: float = 0.25  # seconds until a hand that is not seen any more lets go
 
 
