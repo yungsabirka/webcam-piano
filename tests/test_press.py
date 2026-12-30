@@ -260,3 +260,21 @@ def test_a_resting_middle_finger_does_not_slide():
 
     _, calls = play_notes(hands_at, 3.5)
     assert calls == [("press", 60), ("release", 60)]
+
+
+def test_a_slow_approach_before_the_tap_does_not_matter():
+    def hands_at(time):
+        # The hand comes 1.3 palm widths closer from the side, and then taps.
+        way = np.clip(time - 0.6, 0, 1.5) * 100
+        return [make_hand(300 + way, 200 + way, tap(time, 2.1))]
+
+    assert [kind for _, kind in play(hands_at, 2.4, noise=0)] == ["press"]
+
+
+def test_sliding_back_and_up_a_little_does_not_end_the_slide():
+    def hands_at(time):
+        way = np.interp(time, [1, 2, 3], [0, 1, 0])
+        return [make_hand(950 - 300 * way, 240 + 25 * way, tap(time, 0.7, hold=2.6))]
+
+    _, calls = play_notes(hands_at, 4)
+    assert [note for kind, note in calls if kind == "press"] == [60, 62, 64, 65, 64, 62, 60]

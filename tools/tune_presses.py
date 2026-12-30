@@ -1,13 +1,17 @@
-"""Compares press settings on a recorded test.
+"""Compares press settings on recorded tests.
 
-    python tools/tune_presses.py recordings/<test>/hands.jsonl taps.json
+    python tools/tune_presses.py recordings/<test> [recordings/<test> ...]
 
-taps.json holds the real taps of each step, in seconds: {"tap one key": [50.3, 50.9], ...}.
-Steps that are missing from it, such as "hover" and "rest", should have no press at all.
+Each folder needs hands.jsonl and taps.json, which holds the real taps of each step:
+{"tap one key": [{"time": 50.3, "finger": "index"}, ...], ...}. A plain time instead of an object
+means an index finger. Steps that are missing are not judged, except "hover" and "rest", which
+should have no press at all.
 """
 
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from itertools import product
 from pathlib import Path
 
@@ -18,92 +22,108 @@ from webcam_piano.press import PressDetector, PressSettings
 from webcam_piano.tracker import FINGERTIPS
 
 GRID = {
-    "fall": (0.19, 0.23),
-    "speed": (0.8, 1.2),
-    "stop": (0.5,),
-    "lift": (0.1, 0.14),
-    "jump": (0.5, 0.8),
-    "index_bonus": (0.05, 0.1, 0.2),
-    "apart": (0.1, 0.15, 0.2, 0.3),
-    "steep": (1.0, 1.4),
+    "fall": (0.13, 0.16, 0.19),
+    "fall_time": (0.25, 0.35, 0.5),
+    "speed": (0.8, 1.0, 1.2),
+    "stop": (0.5, 0.7),
+    "steep": (0.7, 1.0),
+    "index_bonus": (0.0, 0.1),
+    "apart": (0.1, 0.2, 0.3),
 }
+FINGERS = ("thumb", "index", "middle", "ring", "little")
 QUIET_STEPS = ("hover", "rest")
-EARLY, LATE = 0.25, 0.25  # how far a press may be from the tap
+EARLY, LATE = 0.25, 0.3  # how far a press may be from the tap
 
 
-def load(path: Path) -> list[tuple[float, list[np.ndarray], str]]:
-    """Return the time, hands and step of each image. The step is empty while it does not count."""
+def load(folder: Path) -> tuple[list[tuple[float, list[np.ndarray], str]], dict]:
+    """Return the time, hands and step of each image, and the taps.
+
+    The step is empty while it does not count.
+    """
     frames, step, running = [], "", False
-    with path.open(encoding="utf-8") as file:
+    with (folder / "hands.jsonl").open(encoding="utf-8") as file:
         next(file)
         for line in map(json.loads, file):
             step, running = line.get("step", step), line.get("running", running)
             hands = drop_duplicates([np.array(hand) for hand in line["hands"]])
             frames.append((line["time"], hands, step if running else ""))
-    return frames
+    taps = json.loads((folder / "taps.json").read_text(encoding="utf-8"))
+    for step, items in taps.items():
+        taps[step] = [
+            (item["time"], item["finger"]) if isinstance(item, dict) else (item, "index")
+            for item in items
+        ]
+    return frames, taps
 
 
-def presses(frames, settings: PressSettings) -> list[tuple[float, str, int]]:
+def presses(frames, settings: PressSettings) -> list[tuple[float, str, str]]:
+    """Return the time, step and finger of each press."""
     detector = PressDetector(settings)
     found = []
     for time, hands, step in frames:
         for event in detector.update(hands, time):
             if event.kind == "press":
-                # Which finger it was, from 0 (thumb) to 4 (little finger).
-                fingers = [
+                number = next(
                     number
                     for hand in hands
                     for number, tip in enumerate(FINGERTIPS)
                     if np.array_equal(hand[tip], event.finger.tip)
-                ]
-                found.append((time, step, fingers[0]))
+                )
+                found.append((time, step, FINGERS[number]))
     return found
 
 
-def score(found: list[tuple[float, str, int]], taps: dict[str, list[float]]) -> dict:
-    result = {"hits": 0, "extra": 0, "quiet": 0, "index": 0, "delays": []}
-    for step, times in taps.items():
+def score(found, taps) -> dict:
+    result = {"hits": 0, "right": 0, "extra": 0, "delays": []}
+    for step, items in taps.items():
         left = {time: finger for time, name, finger in found if name == step}
-        for tap in times:
+        for tap, finger in items:
             near = [time for time in left if -EARLY <= time - tap <= LATE]
             if near:
                 best = min(near, key=lambda time: abs(time - tap))
-                result["index"] += left.pop(best) == 1
                 result["hits"] += 1
+                result["right"] += left.pop(best) == finger
                 result["delays"].append(best - tap)
         result["extra"] += len(left)
     result["quiet"] = sum(step in QUIET_STEPS for _, step, _ in found)
     return result
 
 
+def judge(recordings, values) -> list[dict]:
+    settings = PressSettings(**dict(zip(GRID, values, strict=True)))
+    return [score(presses(frames, settings), taps) for frames, taps in recordings]
+
+
+def loss(results: list[dict]) -> float:
+    return sum(r["extra"] + 2 * r["quiet"] - r["hits"] - r["right"] for r in results)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("recording", type=Path)
-    parser.add_argument("taps", type=Path)
+    parser.add_argument("recordings", type=Path, nargs="+")
     parser.add_argument("--top", type=int, default=20)
     args = parser.parse_args()
-    frames = load(args.recording)
-    taps = json.loads(args.taps.read_text(encoding="utf-8"))
-    total = sum(map(len, taps.values()))
+    recordings = [load(folder) for folder in args.recordings]
+    for folder, (_, taps) in zip(args.recordings, recordings, strict=True):
+        print(f"{folder.name}: {sum(map(len, taps.values()))} taps")
+    print("hits, those by the right finger, extra presses, presses while quiet, median delay in ms")
+    print(" ".join(GRID))
 
-    results = []
-    for values in product(*GRID.values()):
-        settings = PressSettings(**dict(zip(GRID, values, strict=True)))
-        results.append((score(presses(frames, settings), taps), values))
-    current = PressSettings()
-    results.sort(key=lambda item: item[0]["extra"] + 2 * item[0]["quiet"] - item[0]["hits"])
-
-    print(f"{total} taps. Extra: other presses in those steps. Quiet: presses in {QUIET_STEPS}.")
-    print("Index: hits by an index finger.")
-    print("hits index extra quiet delay_ms  " + " ".join(GRID))
-    rows = [(score(presses(frames, current), taps), [getattr(current, n) for n in GRID])]
-    for result, values in rows + results[: args.top]:
-        delay = 1000 * np.median(result["delays"]) if result["delays"] else float("nan")
-        print(
-            f"{result['hits']:4} {result['index']:5} {result['extra']:5} {result['quiet']:5} "
-            f"{delay:8.0f}  "
-            + " ".join(f"{value:{len(name)}}" for name, value in zip(GRID, values, strict=True))
+    default = [getattr(PressSettings(), name) for name in GRID]
+    choices = list(product(*GRID.values()))
+    with ProcessPoolExecutor() as pool:
+        results = list(pool.map(partial(judge, recordings), choices, chunksize=8))
+    rows = sorted(zip(results, choices, strict=True), key=lambda row: loss(row[0]))
+    for result, values in [(judge(recordings, default), default), *rows[: args.top]]:
+        cells = [
+            "{hits:3}{right:4}{extra:4}{quiet:3}".format(**r)
+            + f"{1000 * np.median(r['delays']) if r['delays'] else np.nan:5.0f}"
+            for r in result
+        ]
+        settings = " ".join(
+            f"{value:{len(name)}}" for name, value in zip(GRID, values, strict=True)
         )
+        print(" | ".join([*cells, f"{loss(result):5.0f}", settings]))
 
 
 if __name__ == "__main__":
