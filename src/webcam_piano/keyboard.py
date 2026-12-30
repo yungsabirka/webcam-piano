@@ -1,0 +1,57 @@
+"""The notes and shape of the piano keyboard, one octave from C4 to C5."""
+
+from dataclasses import dataclass
+
+FIRST_NOTE = 60  # MIDI number of C4
+LAST_NOTE = 72  # C5
+NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+# Sizes as a share of the whole keyboard's width or height.
+WHITE_KEYS = 8
+BLACK_WIDTH = 0.6 / WHITE_KEYS
+BLACK_HEIGHT = 0.62
+
+
+@dataclass(frozen=True)
+class Key:
+    """A key and the rectangle it covers, where the keyboard spans 0 to 1 both ways.
+
+    The top (0) is the far edge, where the black keys are.
+    """
+
+    note: int
+    name: str
+    is_black: bool
+    left: float
+    right: float
+    bottom: float
+
+    def contains(self, x: float, y: float) -> bool:
+        return self.left <= x < self.right and 0 <= y < self.bottom
+
+
+def _make_keys() -> tuple[Key, ...]:
+    keys = []
+    whites = 0
+    for note in range(FIRST_NOTE, LAST_NOTE + 1):
+        name = f"{NAMES[note % 12]}{note // 12 - 1}"
+        edge = whites / WHITE_KEYS
+        if "#" in name:
+            keys.append(
+                Key(note, name, True, edge - BLACK_WIDTH / 2, edge + BLACK_WIDTH / 2, BLACK_HEIGHT)
+            )
+        else:
+            whites += 1
+            keys.append(Key(note, name, False, edge, whites / WHITE_KEYS, 1.0))
+    return tuple(keys)
+
+
+KEYS = _make_keys()
+
+
+def key_at(x: float, y: float) -> Key | None:
+    # Black keys lie on top of the white ones, so they are checked first.
+    for key in sorted(KEYS, key=lambda key: not key.is_black):
+        if key.contains(x, y):
+            return key
+    return None

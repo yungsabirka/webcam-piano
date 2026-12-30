@@ -9,7 +9,7 @@ REQUIRED = {
     "mediapipe": "mediapipe",
     "opencv-contrib-python": "cv2",
     "numpy": "numpy",
-    "tinysoundfont": "tinysoundfont",
+    "sounddevice": "sounddevice",
 }
 
 
