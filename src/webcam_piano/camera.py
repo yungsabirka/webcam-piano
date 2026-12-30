@@ -21,6 +21,7 @@ BACKENDS = (
     else {"default": cv2.CAP_ANY}
 )
 DEFAULT_BACKEND = next(iter(BACKENDS))
+HAS_SETTINGS = DEFAULT_BACKEND == "DirectShow"
 
 
 class CameraError(Exception):
@@ -125,6 +126,14 @@ class Camera:
             if not arrived or self._latest is None or self._latest.number <= after:
                 raise CameraError("The camera stopped sending images.")
             return self._latest
+
+    def open_settings(self) -> bool:
+        """Show the window with the camera's own settings, and return whether there is one.
+
+        Call it from the thread that has opened the camera, because Windows expects that. It
+        returns at once, and the camera goes on.
+        """
+        return bool(self._capture.set(cv2.CAP_PROP_SETTINGS, 1))
 
     def _read_frames(self) -> None:
         number = 0
