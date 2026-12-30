@@ -39,6 +39,8 @@ A window shows the webcam and the points it follows on your hands. Tilt the lapt
 2. Keep them still for a second, until the green bar is full. The piano stays there, at the same angle as your fingers. If it would not fit in the picture, it gets smaller. If there is no piano, the top of the window tells you where to move your hands.
 3. Press **Space** to start playing, or **0** to place the piano again.
 
+You can also do it with one hand. Keep your index finger still at one end until the green circle is full, move it to the other end and keep it still again.
+
 Tap the table with any finger to play. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. The key turns green until you lift the finger. Keep an index finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
 
 The first start downloads the hand tracking model (8 MB, from Google). The video stays on your computer.

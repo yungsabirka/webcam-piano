@@ -196,6 +196,13 @@ def draw_progress(image: np.ndarray, page: Page, share: float) -> None:
     cv2.line(image, line[0], line[1], PRESSED_COLOR, 8, cv2.LINE_AA)
 
 
+def draw_end(image: np.ndarray, place: np.ndarray, share: float) -> None:
+    """Show how much longer a finger has to lie still, and one end of the piano once it is full."""
+    center = np.rint(place).astype(int).tolist()
+    for color, thickness in ((BLACK_KEY_COLOR, 14), (PRESSED_COLOR, 8)):
+        cv2.ellipse(image, center, (30, 30), -90, 0, 360 * share, color, thickness, cv2.LINE_AA)
+
+
 def draw_guide(image: np.ndarray, rotated: bool = False) -> None:
     """Show how far the table should reach, because the piano needs that much room."""
     height, width = image.shape[:2]
@@ -272,13 +279,7 @@ class Window:
                 draw_virtual_keys(image, page, touched, pressed)
                 put_hands_in_front(image, before, page, hands, down=-1 if self.rotate else 1)
         elif self.keyboard and not self.keyboard.is_grabbed:
-            if self._placer.corners is None:
-                draw_guide(image, self.rotate)
-            else:
-                corners = self._turn(self._placer.corners * self._size)
-                preview = Page(KEYBOARD_CORNERS, corners)
-                draw_keys(image, preview, [])
-                draw_progress(image, preview, self._placer.progress)
+            self._draw_placing(image)
         if self.show_points:
             for hand in hands:
                 draw_hand(image, hand)
@@ -291,6 +292,19 @@ class Window:
         if self._placer.update([self._turn(hand) for hand in hands], self._size, time):
             self.keyboard.place(self._placer.corners)
             self._placer = FingerPlacer()
+
+    def _draw_placing(self, image: np.ndarray) -> None:
+        placer = self._placer
+        if placer.corners is not None:
+            preview = Page(KEYBOARD_CORNERS, self._turn(placer.corners * self._size))
+            draw_keys(image, preview, [])
+            draw_progress(image, preview, placer.progress)
+        else:
+            draw_guide(image, self.rotate)
+            if placer.finger is not None and placer.first_end is None:
+                draw_end(image, self._turn(placer.finger * self._size), placer.progress)
+        if placer.first_end is not None:
+            draw_end(image, self._turn(placer.first_end * self._size), 1)
 
     def _turn(self, points: np.ndarray) -> np.ndarray:
         """Convert between the picture as shown and as the camera sees it."""

@@ -102,11 +102,57 @@ def test_a_hand_that_is_lost_for_a_moment_does_not_matter():
     assert window.keyboard.is_placed
 
 
+@pytest.mark.parametrize("rotate", [False, True], ids=["normal", "turned around"])
+@pytest.mark.parametrize("ends", [ENDS, ENDS[::-1]], ids=["rightward", "leftward"])
+def test_one_finger_shows_both_ends(ends, rotate):
+    window = Window(rotate)
+    show(window, ends[:1], 0, 20, noise=2)
+    show(window, [], 20, 30)  # the hand may leave the picture on its way
+    (x, y), (end, _) = ends
+    for number in range(50, 60):
+        show(window, [(x + (end - x) * (number - 50) / 10, y)], number, 1)
+    assert not window.keyboard.is_placed
+    show(window, ends[1:], 60, 18, noise=2)
+    assert window.keyboard.is_placed
+    fingers = window.keyboard.page(*SIZE).to_keyboard(np.array(ENDS) * SIZE)
+    np.testing.assert_allclose(fingers, [(1, FINGERS_AT), (0, FINGERS_AT)], atol=0.01)
+
+
+def test_one_finger_has_to_reach_the_other_end():
+    placer = placing.FingerPlacer()
+    places = [(0.25, 0.5)] * 20 + [(0.4, 0.5)] * 40
+    for number, place in enumerate(places):
+        assert not placer.update([pointing_hand(place)], SIZE, number / 15)
+    assert placer.hint == placing.OTHER_END
+    assert placer.corners is None
+    # Without a hand for a while, the first end is forgotten.
+    for number in range(60, 140):
+        placer.update([], SIZE, number / 15)
+    assert placer.first_end is None
+    assert placer.hint == placing.START
+
+
+def test_two_fingers_count_more_than_an_end_shown_before():
+    window = Window()
+    show(window, [(0.5, 0.6)], 0, 20)
+    show(window, ENDS, 20, 18)
+    fingers = window.keyboard.page(*SIZE).to_keyboard(np.array(ENDS) * SIZE)
+    np.testing.assert_allclose(fingers[:, 0], (1, 0), atol=0.01)
+
+
+def test_a_hand_that_is_not_on_the_table_does_not_matter():
+    window = Window()
+    lap = (0.5, 0.1)
+    show(window, [ENDS[0], lap], 0, 20)
+    show(window, [ENDS[1], lap], 20, 30)
+    assert window.keyboard.is_placed
+
+
 @pytest.mark.parametrize(
     "places, hint",
     [
         ([], placing.START),
-        ([(0.25, 0.5)], placing.ONE_HAND),
+        ([(0.25, 0.5)], placing.OTHER_END),
         ([(0.45, 0.5), (0.55, 0.5)], placing.TOO_CLOSE),
         ([(0.25, 0.1), (0.75, 0.1)], placing.TOO_FAR),  # in front of the body
         ([(0.2, 0.95), (0.8, 0.95)], placing.NO_ROOM),
