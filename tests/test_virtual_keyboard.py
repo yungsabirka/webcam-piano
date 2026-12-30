@@ -132,6 +132,16 @@ def test_one_finger_has_to_reach_the_other_end():
     assert placer.hint == placing.START
 
 
+def test_the_first_end_moves_to_where_the_finger_lies_still_again():
+    window = Window()
+    show(window, [(0.4, 0.6)], 0, 20)
+    show(window, ENDS[:1], 20, 20)
+    assert not window.keyboard.is_placed
+    show(window, ENDS[1:], 40, 18)
+    fingers = window.keyboard.page(*SIZE).to_keyboard(np.array(ENDS) * SIZE)
+    np.testing.assert_allclose(fingers[:, 0], (1, 0), atol=0.01)
+
+
 def test_two_fingers_count_more_than_an_end_shown_before():
     window = Window()
     show(window, [(0.5, 0.6)], 0, 20)

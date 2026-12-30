@@ -77,7 +77,7 @@ class FingerPlacer:
             self.hint = NO_ROOM
 
         still_since = self._still_since(seen)
-        is_first_end = count == 1 and self.first_end is None
+        is_first_end = count == 1 and not self._is_far(tips[0])
         if still_since is None or (self.corners is None and not is_first_end):
             return False
         self.progress = min((time - still_since) / (0.95 * HOLD), 1.0)
@@ -86,6 +86,7 @@ class FingerPlacer:
         # The middle of all places is steadier than the last one.
         tips = np.median([look.tips for look in seen], axis=0) / size
         if is_first_end:
+            # A finger that lies still again near this place corrects it.
             self.first_end = tips[0]
             self._looks.clear()
             self.progress = 0.0
@@ -97,12 +98,16 @@ class FingerPlacer:
     def _corners(self, tips: np.ndarray, size: tuple[int, int]) -> np.ndarray | None:
         """The piano between two fingertips, or between the first end and one fingertip."""
         if len(tips) == 1:
-            if self.first_end is None:
+            if not self._is_far(tips[0]):
                 return None
             tips = np.array(sorted([self.first_end.tolist(), tips[0].tolist()]))
         if tips[1, 0] - tips[0, 0] < NARROWEST:
             return None
         return corners_from_ends(*tips, size[0] / size[1])
+
+    def _is_far(self, tip: np.ndarray) -> bool:
+        """Whether a piano has room between the first end and this fingertip."""
+        return self.first_end is not None and abs(tip[0] - self.first_end[0]) >= NARROWEST
 
     def _still_since(self, seen: list[_Look]) -> float | None:
         """When the fingertips came to where they are now."""
@@ -130,8 +135,7 @@ class FingerPlacer:
             if self.first_end is None:
                 hint = FIRST_END
             else:
-                way = abs(tips[0, 0] / size[0] - self.first_end[0])
-                hint = WAIT_ONE if way >= NARROWEST else OTHER_END
+                hint = WAIT_ONE if self._is_far(tips[0] / size) else OTHER_END
             return _Look(time, hint, tips, palm)
         if tips[-1, 0] - tips[0, 0] < NARROWEST * size[0]:
             return _Look(time, TOO_CLOSE)
