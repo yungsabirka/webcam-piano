@@ -10,6 +10,7 @@ from webcam_piano.calibration import Page, PageFinder
 from webcam_piano.camera import Camera
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
 from webcam_piano.paper import MARKS
+from webcam_piano.recording import Recorder
 from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, INDEX_FINGERTIP, HandTracker
 from webcam_piano.virtual_keyboard import VirtualKeyboard
 
@@ -180,7 +181,11 @@ class Window:
 
 
 def run(
-    camera: Camera, tracker: HandTracker, rotate: bool = False, use_paper: bool = False
+    camera: Camera,
+    tracker: HandTracker,
+    rotate: bool = False,
+    use_paper: bool = False,
+    recorder: Recorder | None = None,
 ) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
@@ -203,11 +208,17 @@ def run(
             frame_rate.add(perf_counter())
 
             height, width = image.shape[:2]
+            size = (width, height)
+            recording = ", recording" if recorder else ""
+            if recorder:
+                as_camera_sees = [size - hand if turned else hand for hand in hands]
+                corners = window.keyboard.corners() * size if window.keyboard else None
+                recorder.add(frame.time, as_camera_sees, size, corners)
             window.draw(
                 image,
                 hands,
                 [
-                    f"{frame_rate.value:.0f} FPS at {width}x{height}",
+                    f"{frame_rate.value:.0f} FPS at {width}x{height}{recording}",
                     f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
                 ],
             )

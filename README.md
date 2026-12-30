@@ -58,6 +58,7 @@ The app remembers the place for next time.
 | `--camera-test` | Measures how fast the camera is in several modes |
 | `--piano` | Plays with the mouse and keyboard, without the camera |
 | `--paper` | Uses the printed keyboard instead of the virtual one |
+| `--record FILE` | Saves the movements of your hands to a new file, as points and not as video |
 | `--print-keyboard` | Saves the keyboard to print as `keyboard.pdf` |
 | `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
 | `--device-test` | Compares hand tracking on the GPU and the CPU |
