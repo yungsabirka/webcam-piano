@@ -83,7 +83,7 @@ def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
                 image,
                 [
                     f"{frame_rate.value:.0f} FPS at {width}x{height}",
-                    f"Tracking {tracking_ms:.0f} ms, hands: {len(hands)}",
+                    f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
                     "R: rotate   Q: quit",
                 ],
             )

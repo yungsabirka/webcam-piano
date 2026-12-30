@@ -27,12 +27,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--camera-test", action="store_true", help="measure the camera's speed in several modes"
     )
+    parser.add_argument(
+        "--device",
+        choices=("auto", "gpu", "cpu"),
+        default="auto",
+        help="where hand tracking runs (default: auto, which picks the faster one)",
+    )
+    parser.add_argument(
+        "--device-test", action="store_true", help="compare hand tracking on the GPU and the CPU"
+    )
     args = parser.parse_args(argv)
     if args.check:
         return check()
     if args.camera_test:
         return test_camera(args.camera)
-    return show_camera(args.camera, rotate=args.rotate)
+    if args.device_test:
+        return test_devices()
+    return show_camera(args.camera, args.rotate, args.device)
 
 
 def check() -> int:
@@ -91,18 +102,45 @@ def test_camera(index: int) -> int:
     return 0 if worked else 1
 
 
-def show_camera(index: int, rotate: bool) -> int:
+def test_devices() -> int:
+    from webcam_piano.device import NvidiaMonitor, try_in_process
+
+    print("Testing hand tracking on the GPU and the CPU, this can take a minute...")
+    monitor = NvidiaMonitor()
+    monitor.sample()
+    before = monitor.busiest
+    # Enough frames for the driver to notice the load.
+    gpu = try_in_process("gpu", frames=300, while_running=monitor.sample)
+    cpu = try_in_process("cpu", frames=100)
+    for trial in (gpu, cpu):
+        if trial.milliseconds is None:
+            print(f"  {trial.device.upper()}: does not work ({trial.error})")
+        else:
+            print(f"  {trial.device.upper()}: {trial.milliseconds:.1f} ms per frame")
+    if monitor.name is None:
+        print("  No NVIDIA card found.")
+    else:
+        print(f"  {monitor.name}: {before}% busy before, up to {monitor.busiest}% in the GPU test")
+    return 0 if cpu.milliseconds is not None else 1
+
+
+def show_camera(index: int, rotate: bool, device: str) -> int:
     # Imported here so that --check can still report a library that fails to load.
     from webcam_piano import viewer
     from webcam_piano.camera import Camera, CameraError, open_capture
+    from webcam_piano.device import choose_device
     from webcam_piano.model import load_model
     from webcam_piano.tracker import HandTracker
 
     try:
         model = load_model()
-        with Camera(open_capture(index)) as camera, HandTracker(model) as tracker:
+        if device == "auto":
+            print("Checking whether the GPU is faster...")
+            device = choose_device(model)
+        print(f"Hand tracking runs on the {device.upper()}.")
+        with Camera(open_capture(index)) as camera, HandTracker(model, device) as tracker:
             viewer.run(camera, tracker, rotate=rotate)
-    except (CameraError, OSError) as error:
+    except (CameraError, OSError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

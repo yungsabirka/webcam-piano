@@ -13,9 +13,14 @@ CONNECTIONS = tuple((c.start, c.end) for c in vision.HandLandmarksConnections.HA
 class HandTracker:
     """Use as a context manager."""
 
-    def __init__(self, model: bytes, max_hands: int = 2):
+    def __init__(self, model: bytes, device: str = "cpu", max_hands: int = 2):
+        self.device = device
+        delegates = mp.tasks.BaseOptions.Delegate
         options = vision.HandLandmarkerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_buffer=model),
+            base_options=mp.tasks.BaseOptions(
+                model_asset_buffer=model,
+                delegate=delegates.GPU if device == "gpu" else delegates.CPU,
+            ),
             running_mode=vision.RunningMode.VIDEO,
             num_hands=max_hands,
         )
