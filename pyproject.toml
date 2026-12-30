@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "webcam-piano"
 version = "0.1.0"
-description = "Play a printed piano keyboard on a table, tracked by a laptop webcam"
+description = "Play a virtual piano keyboard on a table, tracked by a laptop webcam"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,6 +13,7 @@ requires-python = ">=3.12"
 dependencies = [
     "mediapipe~=1.5",
     "numpy>=2",
+    "onnxruntime>=1.20",
     # MediaPipe needs this OpenCV package. Installing opencv-python next to it
     # breaks cv2, because both write to the same folder.
     "opencv-contrib-python",

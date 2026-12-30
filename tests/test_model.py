@@ -16,27 +16,28 @@ def download(monkeypatch):
         return io.BytesIO(b"model")
 
     monkeypatch.setattr(model.urllib.request, "urlopen", fake_urlopen)
-    monkeypatch.setattr(model, "SHA256", hashlib.sha256(b"model").hexdigest())
     return calls
+
+
+SMALL = model.Model("test", "a.task", "https://x.test/", hashlib.sha256(b"model").hexdigest(), 1)
 
 
 def test_downloads_once(download, tmp_path):
     path = tmp_path / "new folder" / "model.task"
-    assert model.load_model(path) == b"model"
-    assert model.load_model(path) == b"model"
+    assert model.load_model(path, SMALL) == b"model"
+    assert model.load_model(path, SMALL) == b"model"
     assert len(download) == 1
 
 
 def test_replaces_a_damaged_copy(download, tmp_path):
     path = tmp_path / "model.task"
     path.write_bytes(b"half a mod")
-    assert model.load_model(path) == b"model"
+    assert model.load_model(path, SMALL) == b"model"
     assert path.read_bytes() == b"model"
 
 
-def test_rejects_a_damaged_download(download, tmp_path, monkeypatch):
-    monkeypatch.setattr(model, "SHA256", "something else")
+def test_rejects_a_damaged_download(download, tmp_path):
     path = tmp_path / "model.task"
     with pytest.raises(OSError, match="damaged"):
-        model.load_model(path)
+        model.load_model(path, model.DEPTH)
     assert not path.exists()

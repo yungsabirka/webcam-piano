@@ -1,8 +1,8 @@
 # webcam-piano
 
-Play a printed piano keyboard on a table, using a laptop webcam to follow your fingers.
+Play a virtual piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. For now, the app follows your hands and shows which printed key your index fingers are on. The piano can be played with the mouse and keyboard, but not with your fingers yet.
+The project is at an early stage. You can play one octave with both index fingers. Telling a press from a hovering finger is not tuned yet, so some notes may be missed or play by mistake.
 
 ## Install on Windows
 
@@ -33,11 +33,25 @@ Tilt the laptop screen forward until the webcam sees your hands on the table, th
 .\.venv\Scripts\webcam-piano
 ```
 
-A window shows the webcam with 21 points on each hand and the frame rate. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
+A window shows the webcam. The app looks for an empty, flat table in the picture and puts a piano on it, under your hands. While it sees no table, it shows no piano. The key under each index finger turns yellow. Tap the table to play it, and it turns green until you lift the finger.
+
+The first start downloads two models: hand tracking (8 MB, from Google) and table finding (99 MB, from GitHub). The video stays on your computer.
 
 At the start, the app checks whether hand tracking is faster on the GPU or the CPU and uses the faster one. If the GPU does not work, it uses the CPU.
 
-Press **R** to turn the picture around, which matches your own view of the table, and **Q** to quit.
+Press **R** to turn the picture around, which matches your own view of the table, and **Esc** to quit.
+
+### Move the piano
+
+The app places the piano by itself. You can also change it:
+
+- Drag it to move it, or drag a corner to fit it to the angle of the table.
+- Turn the mouse wheel, or press **+** and **-**, to change its size.
+- Press **0** to let the app find a new place.
+
+Press **H** to see the points that the app follows on your hands.
+
+### Options
 
 | Option | What it does |
 | --- | --- |
@@ -45,6 +59,8 @@ Press **R** to turn the picture around, which matches your own view of the table
 | `--rotate` | Starts with the picture turned around |
 | `--camera-test` | Measures how fast the camera is in several modes |
 | `--piano` | Plays with the mouse and keyboard, without the camera |
+| `--paper` | Uses the printed keyboard instead of the virtual one |
+| `--record FILE` | Saves the movements of your hands to a new file, as points and not as video |
 | `--print-keyboard` | Saves the keyboard to print as `keyboard.pdf` |
 | `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
 | `--device-test` | Compares hand tracking on the GPU and the CPU |
@@ -58,7 +74,9 @@ Press **R** to turn the picture around, which matches your own view of the table
 
 This opens one octave without the camera. Click the keys, or press **A** to **K** for the white keys and **W E T Y U** for the black ones. Several letters at once play a chord.
 
-### Print the keyboard
+### Play on paper instead
+
+If you would rather see the keys on the table, print them:
 
 ```powershell
 .\.venv\Scripts\webcam-piano --print-keyboard
@@ -66,7 +84,7 @@ This opens one octave without the camera. Click the keys, or press **A** to **K*
 
 This saves `keyboard.pdf`. Print it on A4 paper at 100% (actual size) and check that the line at the bottom is 10 cm long. Put the page flat on the table with the black keys toward the laptop.
 
-When you start the app, it looks for the four square marks and draws the keys over the printed ones. It needs to see all four marks at first. After that, your hands may cover some of them. If the page or the laptop moves, the app finds the page again once it sees all four marks.
+Start the app with `--paper`. It looks for the four square marks and draws the keys over the printed ones. It needs to see all four marks at first. After that, your hands may cover some of them. If the page or the laptop moves, the app finds the page again once it sees all four marks.
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.
 
@@ -84,4 +102,4 @@ To check the code style, run `.\.venv\Scripts\ruff check .` and `.\.venv\Scripts
 
 ## License
 
-The code is under the [MIT license](LICENSE). The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).
+The code is under the [MIT license](LICENSE). The table finding model is Depth Anything V2 Small, under the Apache 2.0 license, and is downloaded rather than included. The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).
