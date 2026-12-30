@@ -6,6 +6,7 @@ from webcam_piano import viewer
 from webcam_piano.__main__ import main
 from webcam_piano.camera import Frame
 from webcam_piano.recording import Recorder, load_recording
+from webcam_piano.virtual_keyboard import VirtualKeyboard
 
 
 def test_saves_and_loads_the_points(tmp_path):
@@ -55,6 +56,10 @@ def test_window_records_what_the_camera_sees(tmp_path, monkeypatch, rotate):
         def find_hands(self, image, time):
             return [(1280, 720) - seen if rotate else seen]
 
+    keyboard = VirtualKeyboard()
+    keyboard.grab(0.2, 0.5)
+    keyboard.drag(0.8, 0.9)
+    monkeypatch.setattr(viewer, "VirtualKeyboard", lambda: keyboard)
     # Press Esc after the third image, without opening a window.
     keys = iter([255, 255, 27])
     for name in ("namedWindow", "setMouseCallback", "imshow", "destroyAllWindows"):
@@ -67,4 +72,4 @@ def test_window_records_what_the_camera_sees(tmp_path, monkeypatch, rotate):
     recording = load_recording(tmp_path / "hands.jsonl")
     assert len(recording.frames) == 3
     np.testing.assert_allclose(recording.frames[0][1][0], seen)
-    np.testing.assert_allclose(recording.corners[0], (1280 * 0.80, 720 * 0.87), atol=0.1)
+    np.testing.assert_allclose(recording.corners[0], (1280 * 0.8, 720 * 0.9), atol=0.1)

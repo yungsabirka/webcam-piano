@@ -188,19 +188,6 @@ def open_speaker():
         return None
 
 
-def load_depth_estimator():
-    """Return the network that finds the table, or None if it cannot be used."""
-    from webcam_piano.model import DEPTH, load_model
-
-    try:
-        from webcam_piano.depth import DepthEstimator
-
-        return DepthEstimator(load_model(model=DEPTH))
-    except (ImportError, OSError, RuntimeError) as error:
-        print(f"Cannot look for a table, so the piano floats: {error}", file=sys.stderr)
-        return None
-
-
 def show_camera(
     index: int, rotate: bool, device: str, use_paper: bool, record_to: str | None
 ) -> int:
@@ -221,7 +208,6 @@ def show_camera(
             print("Checking whether the GPU is faster...")
             device = choose_device(model)
         print(f"Hand tracking runs on the {device.upper()}.")
-        estimate_depth = None if use_paper else load_depth_estimator()
         speaker = open_speaker()
         recorder = Recorder(Path(record_to)) if record_to else None
         with (
@@ -231,7 +217,7 @@ def show_camera(
             HandTracker(model, device) as tracker,
         ):
             synth = speaker.synth if speaker else None
-            viewer.run(camera, tracker, rotate, use_paper, recorder, synth, estimate_depth)
+            viewer.run(camera, tracker, rotate, use_paper, recorder, synth)
     except (CameraError, OSError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1

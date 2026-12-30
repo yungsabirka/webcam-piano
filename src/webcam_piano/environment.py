@@ -9,7 +9,6 @@ REQUIRED = {
     "mediapipe": "mediapipe",
     "opencv-contrib-python": "cv2",
     "numpy": "numpy",
-    "onnxruntime": "onnxruntime",
     "sounddevice": "sounddevice",
 }
 

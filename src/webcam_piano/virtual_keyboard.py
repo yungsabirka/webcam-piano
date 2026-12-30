@@ -1,4 +1,4 @@
-"""A keyboard that the app draws on the table, and that the mouse can move and resize."""
+"""A keyboard that the player draws on the table with a pinch or the mouse, and can then move."""
 
 import cv2
 import numpy as np
@@ -6,9 +6,12 @@ import numpy as np
 from webcam_piano.calibration import Page
 
 KEYBOARD_CORNERS = [(0, 0), (1, 0), (1, 1), (0, 1)]
-# A place to use without a table, as shares of the camera's picture. The webcam faces the player,
-# so the black keys are at the bottom, the low notes on the right, and the far end is narrower.
-DEFAULT_CORNERS = [(0.80, 0.87), (0.20, 0.87), (0.26, 0.50), (0.74, 0.50)]
+# The webcam faces the player, so the black keys are at the bottom and the low notes on the right.
+# Lines that run away from the camera on the table seem to meet at this point, as shares of the
+# picture. The height is a guess that fits a laptop screen tilted toward the table.
+VANISHING_POINT = (0.5, -0.7)
+SHORTEST = 0.35  # the least length of the keys, as a share of the keyboard's width
+NARROWEST = 0.2  # as a share of the picture's width
 GRIP = 0.03  # how close to a corner the mouse grabs it, as a share of the picture's width
 SMALLEST_AREA = 0.01  # as a share of the picture
 
@@ -19,25 +22,20 @@ class VirtualKeyboard:
     def __init__(self):
         self._corners: np.ndarray | None = None
         self._grabbed: int | str | None = None
-        self._mouse = np.zeros(2)
-        self.is_held_in_place = False  # after the player has moved or resized it
+        self._start = np.zeros(2)
+        self._pointer = np.zeros(2)
 
     @property
     def is_placed(self) -> bool:
         return self._corners is not None
 
-    def place(self, corners) -> None:
-        """Put the keyboard somewhere, or take it away with None."""
-        if corners is not None:
-            corners = np.array(corners, float)
-            if not _is_usable(corners):
-                corners = None
-        self._corners = corners
-        self._grabbed = None
+    @property
+    def is_grabbed(self) -> bool:
+        return self._grabbed is not None
 
-    def find_again(self) -> None:
-        self.place(None)
-        self.is_held_in_place = False
+    def remove(self) -> None:
+        self._corners = None
+        self._grabbed = None
 
     def corners(self, rotated: bool = False) -> np.ndarray:
         return 1 - self._corners if rotated else self._corners
@@ -48,20 +46,31 @@ class VirtualKeyboard:
         return Page(KEYBOARD_CORNERS, self.corners(rotated) * (width, height))
 
     def grab(self, x: float, y: float) -> None:
-        """Start dragging a corner or the whole keyboard. Takes a place in the camera's picture."""
+        """Take hold of a corner or the whole keyboard, or start a new one in an empty place.
+
+        Takes a place in the camera's picture, as shares of its size.
+        """
+        self._start = self._pointer = np.array([x, y])
+        self._grabbed = "new"
         if not self.is_placed:
             return
-        self._mouse = np.array([x, y])
-        distances = np.linalg.norm(self._corners - self._mouse, axis=1)
+        distances = np.linalg.norm(self._corners - self._pointer, axis=1)
         if distances.min() < GRIP:
             self._grabbed = int(distances.argmin())
         elif cv2.pointPolygonTest(self._corners.astype(np.float32), (x, y), False) >= 0:
             self._grabbed = "all"
 
-    def drag(self, x: float, y: float) -> None:
+    def drag(self, x: float, y: float, aspect: float = 16 / 9) -> None:
+        """`aspect` is the picture's width divided by its height."""
         if self._grabbed is None:
             return
-        change = np.array([x, y]) - self._mouse
+        if self._grabbed == "new":
+            corners = corners_between(self._start, (x, y), aspect)
+            # A slip of the hand must not replace a piano that is already there.
+            if corners is not None and _is_usable(corners):
+                self._corners = corners
+            return
+        change = np.array([x, y]) - self._pointer
         corners = self._corners.copy()
         if self._grabbed == "all":
             # Stop at the edge of the picture instead of squeezing the keyboard.
@@ -71,8 +80,7 @@ class VirtualKeyboard:
             corners[self._grabbed] += change
         if _is_usable(corners):
             self._corners = corners
-            self._mouse = self._mouse + change
-            self.is_held_in_place = True
+            self._pointer = self._pointer + change
 
     def release(self) -> None:
         self._grabbed = None
@@ -84,14 +92,40 @@ class VirtualKeyboard:
         corners = center + (self._corners - center) * factor
         if _is_usable(corners):
             self._corners = corners
-            self.is_held_in_place = True
+
+
+def corners_between(start, end, aspect: float) -> np.ndarray | None:
+    """Return the keyboard with `start` and `end` in opposite corners, or None if it is too small.
+
+    It is a rectangle on the table, so its far end looks narrower in the picture. A movement that
+    goes only sideways gives the width, and the keys then reach from there toward the camera.
+    """
+    (x1, y1), (x2, y2) = np.clip([start, end], 0, 1).tolist()
+    center, horizon = VANISHING_POINT
+    if abs(x2 - x1) < NARROWEST:
+        return None
+    top, bottom = min(y1, y2), max(y1, y2)
+    length = SHORTEST * abs(x2 - x1) * aspect
+    if bottom - top < length:
+        bottom = min(top + length, 1)
+        top = max(bottom - length, 0)
+    # Each side is a line through the vanishing point. Keep its lower end in the picture.
+    limit = min(center, 1 - center) / (bottom - horizon)
+    slopes = [(x1 - center) / (y1 - horizon), (x2 - center) / (y2 - horizon)]
+    left, right = np.clip(sorted(slopes), -limit, limit).tolist()
+    return np.array(
+        [
+            (center + slope * (y - horizon), y)
+            for slope, y in [(right, bottom), (left, bottom), (left, top), (right, top)]
+        ]
+    )
 
 
 def _is_usable(corners: np.ndarray) -> bool:
     """Whether the corners are in the picture and form a shape that is not folded or flipped."""
-    if not np.isfinite(corners).all() or corners.min() < 0 or corners.max() > 1:
+    if not np.isfinite(corners).all() or corners.min() < -1e-9 or corners.max() > 1 + 1e-9:
         return False
     outline = corners.astype(np.float32)
-    # The default corners run clockwise in the picture, which OpenCV counts as positive.
+    # The corners run clockwise in the picture, which OpenCV counts as positive.
     area = cv2.contourArea(outline, oriented=True)
     return cv2.isContourConvex(outline) and area > SMALLEST_AREA

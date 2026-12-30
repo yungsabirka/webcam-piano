@@ -12,11 +12,11 @@ from webcam_piano.camera import Camera
 from webcam_piano.hands import hand_mask
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
 from webcam_piano.paper import MARKS
-from webcam_piano.placement import TablePlacer
+from webcam_piano.pinch import Pinch
 from webcam_piano.player import Player
 from webcam_piano.recording import Recorder
 from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, INDEX_FINGERTIP, HandTracker
-from webcam_piano.virtual_keyboard import DEFAULT_CORNERS, VirtualKeyboard
+from webcam_piano.virtual_keyboard import VirtualKeyboard
 
 WINDOW = "webcam-piano"
 LINE_COLOR = (200, 200, 200)
@@ -29,6 +29,7 @@ WHITE_KEY_COLOR = (255, 255, 255)
 BLACK_KEY_COLOR = (25, 25, 25)
 RIM_COLOR = (70, 70, 70)
 KEY_ESCAPE = 27
+KEY_ENTER = 13
 
 
 class FrameRate:
@@ -151,23 +152,35 @@ def draw_status(image: np.ndarray, lines: list[str], at_bottom: bool = False) ->
         )
 
 
+def draw_pinch(image: np.ndarray, point: np.ndarray) -> None:
+    x, y = np.rint(point).astype(int).tolist()
+    cv2.circle(image, (x, y), 16, PRESSED_COLOR, 3, cv2.LINE_AA)
+
+
+def draw_hint(image: np.ndarray, text: str, at_top: bool = False) -> None:
+    """Say in large letters what to do next, at the end of the picture without the panel."""
+    height, width = image.shape[:2]
+    (text_width, text_height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)
+    top = 0 if at_top else height - text_height - 32
+    strip = image[max(top, 0) : top + text_height + 32]
+    strip[:] = strip // 4
+    place = (max((width - text_width) // 2, 8), text_height + 16)
+    cv2.putText(strip, text, place, cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+
+
 class Window:
     """The camera window, with either the virtual keyboard or the printed one."""
 
-    def __init__(
-        self, rotate: bool = False, use_paper: bool = False, synth=None, estimate_depth=None
-    ):
-        """Without `estimate_depth`, the piano floats in the picture instead of finding a table."""
+    def __init__(self, rotate: bool = False, use_paper: bool = False, synth=None):
         self.rotate = rotate
         self.finder = PageFinder() if use_paper else None
         self.keyboard = None if use_paper else VirtualKeyboard()
-        self.placer = None
-        if self.keyboard and estimate_depth:
-            self.placer = TablePlacer(self.keyboard, estimate_depth)
-        elif self.keyboard:
-            self.keyboard.place(DEFAULT_CORNERS)
-        self.show_points = False
+        # The virtual keyboard is first drawn by the player, and fixed while playing.
+        self.is_playing = use_paper
+        self.show_points = True
         self.player = Player(synth)
+        self._pinch = Pinch()
+        self._mouse_is_down = False
         self._size = (1, 1)
 
     def draw(
@@ -179,44 +192,74 @@ class Window:
         if self.finder:
             page = self.finder.update(image)
         else:
-            if self.placer:
-                self._look_for_table(image, hands, time)
+            if not self.is_playing:
+                self._follow_pinch(hands, time)
             page = self.keyboard.page(width, height, self.rotate)
         # First of all, so that drawing does not delay the sound.
-        self.player.update(page, hands, time, down=-1 if self.rotate else 1)
+        playable = page if self.is_playing else None
+        self.player.update(playable, hands, time, down=-1 if self.rotate else 1)
         pressed = self.player.held
 
-        help_lines = ["R: turn picture   H: hand points", "Esc: quit"]
-        if page is None:
-            playing = self._what_is_missing()
-        else:
-            touched = keys_under_index_fingers(page, hands)
+        if page is not None:
+            touched = keys_under_index_fingers(page, hands) if self.is_playing else []
             if self.finder:
                 draw_keys(image, page, touched, pressed)
             else:
                 before = image.copy()
                 draw_virtual_keys(image, page, touched, pressed)
                 put_hands_in_front(image, before, page, hands)
-                help_lines.insert(0, "Mouse, + and -: move, size   0: reset")
-            names = [key.name for key in KEYS if key in pressed]
-            playing = [f"Playing: {', '.join(names) or 'nothing'}"]
         if self.show_points:
             for hand in hands:
                 draw_hand(image, hand)
+        if self._pinch.point is not None:
+            draw_pinch(image, self._turn(self._pinch.point))
+        if hint := self._what_to_do():
+            draw_hint(image, hint, at_top=self.rotate)
         # Keep the panel at the end where the hands and not the keys are.
-        draw_status(image, [*status, *playing, *help_lines], at_bottom=self.rotate)
+        draw_status(image, [*status, *self._help(page, pressed)], at_bottom=self.rotate)
 
-    def _look_for_table(self, image: np.ndarray, hands: list[np.ndarray], time: float) -> None:
-        if self.rotate:
-            size = (image.shape[1], image.shape[0])
-            image = cv2.rotate(image, cv2.ROTATE_180)
-            hands = [size - hand for hand in hands]
-        self.placer.update(image, hands, time)
+    def _follow_pinch(self, hands: list[np.ndarray], time: float) -> None:
+        """Let a pinch draw or move the keyboard, just like the mouse does."""
+        if self._mouse_is_down:
+            return
+        event = self._pinch.update([self._turn(hand) for hand in hands], time)
+        if event == "end":
+            self.keyboard.release()
+        elif event:
+            width, height = self._size
+            place = (self._pinch.point / self._size).tolist()
+            if event == "start":
+                self.keyboard.grab(*place)
+            else:
+                self.keyboard.drag(*place, width / height)
 
-    def _what_is_missing(self) -> list[str]:
-        if self.finder:
-            return [f"Show the whole page: {self.finder.marks_seen} of {len(MARKS)} marks"]
-        return ["Looking for an empty table.", "Tilt the screen down to show it."]
+    def _turn(self, points: np.ndarray) -> np.ndarray:
+        """Convert between the picture as shown and as the camera sees it."""
+        return self._size - points if self.rotate else points
+
+    def _what_to_do(self) -> str | None:
+        if self.is_playing:
+            return None
+        if self.keyboard.is_grabbed:
+            return "Move your hand, then open your fingers"
+        if self.keyboard.is_placed:
+            return "Press Space to play, or pinch the piano to move it"
+        return "Pinch thumb and index finger where the piano should start"
+
+    def _help(self, page: Page | None, pressed: Collection[Key]) -> list[str]:
+        lines = []
+        if self.finder and page is None:
+            lines = [f"Show the whole page: {self.finder.marks_seen} of {len(MARKS)} marks"]
+        elif self.is_playing:
+            names = [key.name for key in KEYS if key in pressed]
+            lines = [f"Playing: {', '.join(names) or 'nothing'}"]
+        if self.keyboard:
+            lines.append(
+                "Space: change piano   0: new piano"
+                if self.is_playing
+                else "+ and -: size   0: new piano"
+            )
+        return [*lines, "R: turn picture   H: hand points", "Esc: quit"]
 
     def corners_in_camera(self, size: tuple[int, int]) -> np.ndarray | None:
         if self.keyboard and self.keyboard.is_placed:
@@ -225,27 +268,36 @@ class Window:
 
     def close(self) -> None:
         self.player.stop()
-        if self.placer:
-            self.placer.close()
 
     def on_mouse(self, event: int, x: int, y: int, flags: int, _=None) -> None:
-        if self.keyboard is None:
+        if self.is_playing or self._pinch.point is not None:
             return
-        place = np.array([x, y]) / self._size
-        if self.rotate:
-            place = 1 - place
+        width, height = self._size
+        place = (self._turn(np.array([x, y])) / self._size).tolist()
         if event == cv2.EVENT_LBUTTONDOWN:
-            self.keyboard.grab(*place.tolist())
-        elif event == cv2.EVENT_MOUSEMOVE:
+            self._mouse_is_down = True
+            self.keyboard.grab(*place)
+        elif event == cv2.EVENT_MOUSEMOVE and self._mouse_is_down:
             # The button may have been let go outside the window.
             if flags & cv2.EVENT_FLAG_LBUTTON:
-                self.keyboard.drag(*place.tolist())
+                self.keyboard.drag(*place, width / height)
             else:
-                self.keyboard.release()
+                self._let_go()
         elif event == cv2.EVENT_LBUTTONUP:
-            self.keyboard.release()
+            self._let_go()
         elif event == cv2.EVENT_MOUSEWHEEL:
             self.keyboard.resize(1.05 if flags > 0 else 1 / 1.05)
+
+    def _let_go(self) -> None:
+        self.keyboard.release()
+        self._pinch = Pinch()
+        self._mouse_is_down = False
+
+    def _switch_playing(self) -> None:
+        if self.keyboard.is_placed:
+            self._let_go()
+            self.player.stop()
+            self.is_playing = not self.is_playing
 
     def on_key(self, key: int) -> bool:
         """Return whether to go on."""
@@ -259,14 +311,17 @@ class Window:
         elif key in (ord("h"), ord("H")):
             self.show_points = not self.show_points
         elif self.keyboard:
-            if key in (ord("+"), ord("=")):
-                self.keyboard.resize(1.05)
-            elif key == ord("-"):
-                self.keyboard.resize(1 / 1.05)
+            if key in (ord(" "), KEY_ENTER):
+                self._switch_playing()
             elif key == ord("0"):
-                self.keyboard.find_again()
-                if self.placer is None:
-                    self.keyboard.place(DEFAULT_CORNERS)
+                self._let_go()
+                self.player.stop()
+                self.keyboard.remove()
+                self.is_playing = False
+            elif key in (ord("+"), ord("=")) and not self.is_playing:
+                self.keyboard.resize(1.05)
+            elif key == ord("-") and not self.is_playing:
+                self.keyboard.resize(1 / 1.05)
         return True
 
 
@@ -277,11 +332,10 @@ def run(
     use_paper: bool = False,
     recorder: Recorder | None = None,
     synth=None,
-    estimate_depth=None,
 ) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
-    window = Window(rotate, use_paper, synth, estimate_depth)
+    window = Window(rotate, use_paper, synth)
     number = 0
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
     cv2.setMouseCallback(WINDOW, window.on_mouse)

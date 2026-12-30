@@ -33,23 +33,30 @@ Tilt the laptop screen forward until the webcam sees your hands on the table, th
 .\.venv\Scripts\webcam-piano
 ```
 
-A window shows the webcam. The app looks for an empty, flat table in the picture and puts a piano on it, under your hands. While it sees no table, it shows no piano. The key under each index finger turns yellow. Tap the table to play it, and it turns green until you lift the finger.
+A window shows the webcam and the points it follows on your hands. Create the piano with one hand:
 
-The first start downloads two models: hand tracking (8 MB, from Google) and table finding (99 MB, from GitHub). The video stays on your computer.
+1. Touch your thumb and index finger together over the table, where one corner of the piano should be.
+2. Keep them together and move your hand to the opposite corner. The piano grows with it. If you move only sideways, the app chooses the length of the keys.
+3. Open your fingers. The piano stays there.
+4. Press **Space** to start playing.
+
+Tap the table with an index finger to play. The key under the finger is yellow, and it turns green until you lift the finger. The piano stays fixed while you play.
+
+The first start downloads the hand tracking model (8 MB, from Google). The video stays on your computer.
 
 At the start, the app checks whether hand tracking is faster on the GPU or the CPU and uses the faster one. If the GPU does not work, it uses the CPU.
 
 Press **R** to turn the picture around, which matches your own view of the table, and **Esc** to quit.
 
-### Move the piano
+### Change the piano
 
-The app places the piano by itself. You can also change it:
+Press **Space** again to stop playing and change the piano:
 
-- Drag it to move it, or drag a corner to fit it to the angle of the table.
+- Pinch it to move it, or pinch a corner to fit it to the angle of the table. The mouse can do the same.
 - Turn the mouse wheel, or press **+** and **-**, to change its size.
-- Press **0** to let the app find a new place.
+- Pinch an empty place to draw another piano instead. Press **0** to remove the piano and start again.
 
-Press **H** to see the points that the app follows on your hands.
+If the laptop or its screen moves, change the piano or draw it again. Press **H** to hide or show the points on your hands.
 
 ### Options
 
@@ -102,4 +109,4 @@ To check the code style, run `.\.venv\Scripts\ruff check .` and `.\.venv\Scripts
 
 ## License
 
-The code is under the [MIT license](LICENSE). The table finding model is Depth Anything V2 Small, under the Apache 2.0 license, and is downloaded rather than included. The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).
+The code is under the [MIT license](LICENSE). The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).
