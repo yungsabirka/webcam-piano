@@ -88,6 +88,14 @@ def test_hovering_for_30_seconds_plays_at_most_one_note():
     assert sum(kind == "press" for _, kind in play(hands_at, 30)) <= 1
 
 
+@pytest.mark.parametrize("fall, plays", [(0.08, True), (0.25, False)])
+def test_a_small_fall_plays_only_when_it_is_quick(fall, plays):
+    def hands_at(time):
+        return [make_hand(400, 300, tap(time, 0.7, height=16, fall=fall))]  # 0.16 palm widths
+
+    assert ("press" in [kind for _, kind in play(hands_at, 1.6)]) == plays
+
+
 def test_a_tap_with_the_whole_hand():
     def hands_at(time):
         fallen = 20 - min(tap(time, 0.6 + i, height=20, fall=0.3) for i in range(5))

@@ -29,6 +29,8 @@ class PressSettings:
     fall: float = 0.19  # the shortest fall that counts as a press
     longest_fall: float = 1.0  # a longer one is a whole arm that moves
     speed: float = 1.2  # the lowest top speed of that fall, per second
+    quick_fall: float = 0.14  # a shorter fall also counts when its top speed is quick_speed
+    quick_speed: float = 2.0
     stop: float = 0.7  # the fall ends when the speed drops to this share of the top speed
     lift: float = 0.1  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
@@ -157,8 +159,10 @@ class Finger:
 
     def _is_tap(self) -> bool:
         sideways = abs(self._path[-1].x - self._start.x)
+        is_quick = self._top_speed >= self._settings.quick_speed
+        least = self._settings.quick_fall if is_quick else self._settings.fall
         return (
-            self._settings.fall <= self.fall <= self._settings.longest_fall
+            least <= self.fall <= self._settings.longest_fall
             and self._top_speed >= self._settings.speed
             and self.fall >= self._settings.steep * sideways
             and not self._jumped
