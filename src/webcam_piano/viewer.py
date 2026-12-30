@@ -6,13 +6,18 @@ from time import perf_counter
 import cv2
 import numpy as np
 
+from webcam_piano.calibration import Page, PageFinder
 from webcam_piano.camera import Camera
-from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, HandTracker
+from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
+from webcam_piano.paper import MARKS
+from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, INDEX_FINGERTIP, HandTracker
 
 WINDOW = "webcam-piano"
 LINE_COLOR = (200, 200, 200)
 POINT_COLOR = (80, 160, 255)
 FINGERTIP_COLOR = (80, 230, 80)
+KEY_COLOR = (255, 170, 60)
+TOUCHED_COLOR = (60, 220, 255)
 KEY_ESCAPE = 27
 
 
@@ -42,6 +47,23 @@ def draw_hand(image: np.ndarray, points: np.ndarray) -> None:
         cv2.circle(image, pixel, 7 if is_tip else 4, color, cv2.FILLED, cv2.LINE_AA)
 
 
+def draw_keys(image: np.ndarray, page: Page, touched: list[Key]) -> None:
+    # Touched keys come last, so that no other outline crosses theirs.
+    for key in sorted(KEYS, key=lambda key: key in touched):
+        outline = np.rint(page.to_image(visible_outline(key))).astype(np.int32)
+        is_touched = key in touched
+        color = TOUCHED_COLOR if is_touched else KEY_COLOR
+        cv2.polylines(image, [outline], True, color, 4 if is_touched else 1, cv2.LINE_AA)
+
+
+def keys_under_index_fingers(page: Page, hands: list[np.ndarray]) -> list[Key]:
+    if not hands:
+        return []
+    positions = page.to_keyboard([hand[INDEX_FINGERTIP] for hand in hands])
+    keys = {key_at(x, y) for x, y in positions.tolist()} - {None}
+    return sorted(keys, key=lambda key: key.note)
+
+
 def draw_status(image: np.ndarray, lines: list[str]) -> None:
     # A dark panel keeps the text readable on any background.
     panel = image[: 30 * len(lines) + 12, :380]
@@ -62,6 +84,7 @@ def draw_status(image: np.ndarray, lines: list[str]) -> None:
 def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
+    finder = PageFinder()
     number = 0
     try:
         while True:
@@ -76,6 +99,14 @@ def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
             tracking_ms = (perf_counter() - started) * 1000
             frame_rate.add(perf_counter())
 
+            page = finder.update(image)
+            if page is None:
+                keyboard_status = f"Show the whole page: {finder.marks_seen} of {len(MARKS)} marks"
+            else:
+                touched = keys_under_index_fingers(page, hands)
+                draw_keys(image, page, touched)
+                names = ", ".join(key.name for key in touched)
+                keyboard_status = f"Index finger on: {names or 'no key'}"
             for hand in hands:
                 draw_hand(image, hand)
             height, width = image.shape[:2]
@@ -84,6 +115,7 @@ def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
                 [
                     f"{frame_rate.value:.0f} FPS at {width}x{height}",
                     f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
+                    keyboard_status,
                     "R: rotate   Q: quit",
                 ],
             )
@@ -94,6 +126,7 @@ def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
                 return
             if key in (ord("r"), ord("R")):
                 rotate = not rotate
+                finder.reset()
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 return
     finally:
