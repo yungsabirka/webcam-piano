@@ -5,6 +5,8 @@ import mediapipe as mp
 import numpy as np
 from mediapipe.tasks.python import vision
 
+from webcam_piano.hands import drop_duplicates
+
 POINTS_PER_HAND = 21
 FINGERTIPS = (4, 8, 12, 16, 20)  # thumb to little finger
 INDEX_FINGERTIP = 8
@@ -43,7 +45,8 @@ class HandTracker:
             mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), self._last_ms
         )
         height, width = image.shape[:2]
-        return [
+        hands = [
             np.array([(point.x * width, point.y * height) for point in hand])
             for hand in result.hand_landmarks
         ]
+        return drop_duplicates(hands)
