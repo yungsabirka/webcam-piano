@@ -30,6 +30,7 @@ PRESSED_COLOR = (80, 210, 80)
 WHITE_KEY_COLOR = (255, 255, 255)
 BLACK_KEY_COLOR = (25, 25, 25)
 RIM_COLOR = (70, 70, 70)
+TABLE_EDGE = 0.42  # where the far edge of the table should be, as a share of the height
 KEY_ESCAPE = 27
 KEY_ENTER = 13
 
@@ -111,7 +112,11 @@ def draw_virtual_keys(
 
 
 def put_hands_in_front(
-    image: np.ndarray, before: np.ndarray, page: Page, hands: list[np.ndarray]
+    image: np.ndarray,
+    before: np.ndarray,
+    page: Page,
+    hands: list[np.ndarray],
+    down: int = 1,
 ) -> None:
     """Copy the hands from `before`, the picture without the piano, over the piano."""
     if not hands:
@@ -122,7 +127,7 @@ def put_hands_in_front(
     right, bottom = np.clip(corners.max(axis=0) + 10, 0, (width, height)).astype(int).tolist()
     if right <= left or bottom <= top:
         return
-    mask = hand_mask((bottom - top, right - left), [hand - (left, top) for hand in hands])
+    mask = hand_mask((bottom - top, right - left), [hand - (left, top) for hand in hands], down)
     share = cv2.GaussianBlur(mask, (7, 7), 0).astype(np.float32) / 255
     area = np.s_[top:bottom, left:right]
     image[area] = cv2.blendLinear(before[area], image[area], share, 1 - share)
@@ -157,6 +162,17 @@ def draw_status(image: np.ndarray, lines: list[str], at_bottom: bool = False) ->
 def draw_pinch(image: np.ndarray, point: np.ndarray) -> None:
     x, y = np.rint(point).astype(int).tolist()
     cv2.circle(image, (x, y), 16, PRESSED_COLOR, 3, cv2.LINE_AA)
+
+
+def draw_guide(image: np.ndarray, rotated: bool = False) -> None:
+    """Show how far the table should reach, because the piano needs that much room."""
+    height, width = image.shape[:2]
+    y = round(height * (1 - TABLE_EDGE if rotated else TABLE_EDGE))
+    cv2.line(image, (0, y), (width, y), TOUCHED_COLOR, 2, cv2.LINE_AA)
+    text = f"Tilt the screen until the table fills everything {'above' if rotated else 'below'}"
+    (text_width, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
+    place = ((width - text_width) // 2, y + 28 if not rotated else y - 14)
+    cv2.putText(image, text, place, cv2.FONT_HERSHEY_SIMPLEX, 0.7, TOUCHED_COLOR, 2, cv2.LINE_AA)
 
 
 def draw_hint(image: np.ndarray, text: str, at_top: bool = False) -> None:
@@ -210,7 +226,9 @@ class Window:
             else:
                 before = image.copy()
                 draw_virtual_keys(image, page, touched, pressed)
-                put_hands_in_front(image, before, page, hands)
+                put_hands_in_front(image, before, page, hands, down=-1 if self.rotate else 1)
+        elif self.keyboard and not self.keyboard.is_grabbed:
+            draw_guide(image, self.rotate)
         if self.show_points:
             for hand in hands:
                 draw_hand(image, hand)
@@ -226,13 +244,15 @@ class Window:
         if self._mouse_is_down:
             return
         event = self._pinch.update([self._turn(hand) for hand in hands], time)
+        width, height = self._size
         if event == "end":
+            # The fingers drift apart before the pinch is over, so go back to where they were.
+            self.keyboard.drag(*(self._pinch.end / self._size).tolist(), width / height)
             self.keyboard.release()
         elif event:
-            width, height = self._size
             place = (self._pinch.point / self._size).tolist()
             if event == "start":
-                self.keyboard.grab(*place)
+                self.keyboard.grab(*place, corners_too=False)
             else:
                 self.keyboard.drag(*place, width / height)
 
@@ -248,7 +268,7 @@ class Window:
         if self.keyboard.is_grabbed:
             return "Move your hand, then open your fingers"
         if self.keyboard.is_placed:
-            return "Press Space to play, or pinch the piano to move it"
+            return "Press Space to play, or pinch anywhere to move the piano"
         return "Pinch thumb and index finger where the piano should start"
 
     def _help(self, page: Page | None, pressed: Collection[Key]) -> list[str]:

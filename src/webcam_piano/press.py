@@ -1,8 +1,8 @@
 """Decides from the movement of the index fingers when they press and lift.
 
 One camera cannot measure how far a finger is above the table. But the webcam looks down at the
-hands, so a falling fingertip moves down in its picture compared to the knuckle. A press is a
-quick fall that suddenly stops.
+hands, so a falling fingertip moves down in its picture. A press is a quick fall that suddenly
+stops. Many people move the whole hand when they tap, so the knuckle may fall as well.
 """
 
 from dataclasses import dataclass
@@ -19,10 +19,12 @@ INDEX_KNUCKLE, LITTLE_KNUCKLE = 5, 17
 class PressSettings:
     """Distances are in palm widths (about 7 cm), so they fit any camera distance."""
 
-    fall: float = 0.10  # the shortest fall that counts as a press
-    speed: float = 1.5  # the lowest top speed of that fall, per second
+    fall: float = 0.18  # the shortest fall that counts as a press
+    speed: float = 1.2  # the lowest top speed of that fall, per second
     stop: float = 0.6  # the fall ends when the speed drops to this share of the top speed
     lift: float = 0.07  # how far the finger rises before the note ends
+    knuckle: float = 0.0  # how much of the knuckle's own movement to leave out, from 0 to 1
+    steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
     lost: float = 0.25  # seconds until a hand that is not seen any more lets go
 
 
@@ -60,7 +62,11 @@ class Finger:
     def __init__(self, settings: PressSettings):
         self._settings = settings
         self._height = OneEuroFilter()  # grows as the fingertip falls
+        self._fallen = 0.0
+        self._width = 0.0
+        self._points = np.zeros((2, 2))
         self._start = 0.0  # where the current fall began
+        self._start_x = 0.0
         self._top_speed = 0.0
         self._lowest = 0.0  # the lowest place since the press
         self.is_down = False
@@ -73,35 +79,47 @@ class Finger:
         self.palm = hand[INDEX_KNUCKLE]
         self.seen = time
         width = max(float(np.linalg.norm(hand[INDEX_KNUCKLE] - hand[LITTLE_KNUCKLE])), 1.0)
-        fallen = (hand[INDEX_FINGERTIP] - hand[INDEX_KNUCKLE])[1] * down / width
-        self._height.update(float(fallen), time)
-        value, speed = self._height.value, self._height.speed
+        points = hand[[INDEX_FINGERTIP, INDEX_KNUCKLE]]
         if first:
-            self._start = value
+            self._width, self._points = width, points
+        # Add up the movements, so that a trembling palm width does not look like one.
+        self._width += 0.2 * (width - self._width)
+        fingertip, knuckle = (points - self._points)[:, 1] * down / self._width
+        self._fallen += float(fingertip - self._settings.knuckle * knuckle)
+        self._points = points
+        self._height.update(self._fallen, time)
+        value, speed = self._height.value, self._height.speed
+        x = float(points[0, 0])
+        if first:
+            self._start, self._start_x = value, x
 
         if self.is_down:
             self._lowest = max(self._lowest, value)
             if self._lowest - value > self._settings.lift:
                 self.is_down = False
-                self._start, self._top_speed = value, 0.0
+                self._start, self._start_x, self._top_speed = value, x, 0.0
                 return "lift"
             return None
 
         if speed <= 0:
-            stopped = self._fell_far_enough(value)
-            self._start, self._top_speed = value, 0.0
+            stopped = self._is_tap(value, x)
+            self._start, self._start_x, self._top_speed = value, x, 0.0
         else:
             self._top_speed = max(self._top_speed, speed)
-            stopped = speed < self._settings.stop * self._top_speed and self._fell_far_enough(value)
+            stopped = speed < self._settings.stop * self._top_speed and self._is_tap(value, x)
         if stopped:
             self.is_down = True
             self._lowest = value
             return "press"
         return None
 
-    def _fell_far_enough(self, value: float) -> bool:
+    def _is_tap(self, value: float, x: float) -> bool:
+        fall = value - self._start
+        sideways = abs(x - self._start_x) / self._width
         return (
-            value - self._start >= self._settings.fall and self._top_speed >= self._settings.speed
+            fall >= self._settings.fall
+            and self._top_speed >= self._settings.speed
+            and fall >= self._settings.steep * sideways
         )
 
 

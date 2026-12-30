@@ -19,8 +19,11 @@ def palm_width(hand: np.ndarray) -> float:
     return max(float(across), 0.75 * float(along), 1.0)
 
 
-def hand_mask(shape: tuple[int, int], hands: list[np.ndarray]) -> np.ndarray:
-    """Return 255 where hands and forearms are, with 0 elsewhere."""
+def hand_mask(shape: tuple[int, int], hands: list[np.ndarray], down: int = 1) -> np.ndarray:
+    """Return 255 where hands and forearms are, with 0 elsewhere.
+
+    `down` is 1 if the player is at the top of the picture, or -1 if at the bottom.
+    """
     mask = np.zeros(shape, np.uint8)
     for hand in hands:
         palm = palm_width(hand)
@@ -36,7 +39,11 @@ def hand_mask(shape: tuple[int, int], hands: list[np.ndarray]) -> np.ndarray:
 
         wrist, knuckles = hand[0], hand[[5, 9, 13, 17]].mean(axis=0)
         direction = wrist - knuckles
-        direction = direction / max(float(np.linalg.norm(direction)), 1.0)
+        length = max(float(np.linalg.norm(direction)), 1.0)
+        # Arms come from the player. Another direction means that the points are not right.
+        if direction[1] * down > 0 or length < 0.4 * palm:
+            continue
+        direction = direction / length
         end = np.rint(wrist + direction * ARM_LENGTH * palm).astype(int).tolist()
         cv2.line(mask, points[0].tolist(), end, 255, _thickness(ARM_WIDTH * palm))
     return mask

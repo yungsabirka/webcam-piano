@@ -45,20 +45,20 @@ class VirtualKeyboard:
             return None
         return Page(KEYBOARD_CORNERS, self.corners(rotated) * (width, height))
 
-    def grab(self, x: float, y: float) -> None:
-        """Take hold of a corner or the whole keyboard, or start a new one in an empty place.
+    def grab(self, x: float, y: float, corners_too: bool = True) -> None:
+        """Take hold of the keyboard from anywhere, or start one if there is none.
 
-        Takes a place in the camera's picture, as shares of its size.
+        Takes a place in the camera's picture, as shares of its size. With `corners_too`, a place
+        close to a corner takes only that corner.
         """
         self._start = self._pointer = np.array([x, y])
-        self._grabbed = "new"
         if not self.is_placed:
+            self._grabbed = "new"
             return
+        self._grabbed = "all"
         distances = np.linalg.norm(self._corners - self._pointer, axis=1)
-        if distances.min() < GRIP:
+        if corners_too and distances.min() < GRIP:
             self._grabbed = int(distances.argmin())
-        elif cv2.pointPolygonTest(self._corners.astype(np.float32), (x, y), False) >= 0:
-            self._grabbed = "all"
 
     def drag(self, x: float, y: float, aspect: float = 16 / 9) -> None:
         """`aspect` is the picture's width divided by its height."""
@@ -66,21 +66,23 @@ class VirtualKeyboard:
             return
         if self._grabbed == "new":
             corners = corners_between(self._start, (x, y), aspect)
-            # A slip of the hand must not replace a piano that is already there.
-            if corners is not None and _is_usable(corners):
-                self._corners = corners
+            self._corners = corners if corners is not None and _is_usable(corners) else None
             return
-        change = np.array([x, y]) - self._pointer
-        corners = self._corners.copy()
+        pointer = np.array([x, y])
         if self._grabbed == "all":
-            # Stop at the edge of the picture instead of squeezing the keyboard.
-            change = np.clip(change, -corners.min(axis=0), 1 - corners.max(axis=0))
-            corners += change
-        else:
-            corners[self._grabbed] += change
+            # At the edge of the picture, it can still slide along it.
+            for target in (pointer, (x, self._pointer[1]), (self._pointer[0], y)):
+                corners = _slide(self._corners, self._pointer, np.array(target))
+                if _is_usable(corners):
+                    self._corners = corners
+                    self._pointer = np.array(target)
+                    return
+            return
+        corners = self._corners.copy()
+        corners[self._grabbed] += pointer - self._pointer
         if _is_usable(corners):
             self._corners = corners
-            self._pointer = self._pointer + change
+            self._pointer = pointer
 
     def release(self) -> None:
         self._grabbed = None
@@ -119,6 +121,19 @@ def corners_between(start, end, aspect: float) -> np.ndarray | None:
             for slope, y in [(right, bottom), (left, bottom), (left, top), (right, top)]
         ]
     )
+
+
+def _slide(corners: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarray:
+    """Move the keyboard on the table, so that it looks smaller farther from the camera."""
+
+    def to_table(places: np.ndarray) -> np.ndarray:
+        depth = 1 / np.maximum(places[..., 1:] - horizon, 0.1)
+        return np.concatenate([(places[..., :1] - center) * depth, depth], axis=-1)
+
+    center, horizon = VANISHING_POINT
+    moved = to_table(corners) + to_table(end) - to_table(start)
+    depth = np.maximum(moved[:, 1:], 1e-3)
+    return np.concatenate([center + moved[:, :1] / depth, horizon + 1 / depth], axis=1)
 
 
 def _is_usable(corners: np.ndarray) -> bool:
