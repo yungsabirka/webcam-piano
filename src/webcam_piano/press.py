@@ -31,7 +31,7 @@ class PressSettings:
     lift: float = 0.1  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
     slow_lift: float = 0.25  # how far it rises before the note ends, however long this takes
-    lift_steep: float = 0.85  # how much it has to rise compared to its movement sideways
+    lift_steep: float = 0.5  # how much it has to rise compared to its movement sideways
     slide: float = 0.2  # the way along the keys in that time that is not just drifting
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
     jump: float = 0.8  # a longer way between two images is a mistake of the tracking
@@ -159,8 +159,10 @@ class Finger:
 
     def _has_risen(self, start: _Moment, least: float) -> bool:
         rise = start.height - self._path[-1].height
-        # A finger that slides also moves up or down in the picture, but more to the side.
-        sideways = abs(self._path[-1].x - start.x)
+        # A finger that slides also moves up or down in the picture, but more to the side. Its whole
+        # way counts, because it comes back to the same place when it turns around.
+        places = [start.x, *(moment.x for moment in self._path)]
+        sideways = max(places) - min(places)
         return rise > least and rise > self._settings.lift_steep * sideways
 
 
