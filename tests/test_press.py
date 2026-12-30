@@ -110,6 +110,14 @@ def test_a_hand_that_disappears_lets_go():
     assert [kind for _, kind in play(hands_at, 2, noise=0)] == ["press", "lift"]
 
 
+def test_a_finger_that_rises_slowly_ends_its_note():
+    def hands_at(time):
+        since = time - 0.8
+        return [make_hand(400, 300, tap(time, 0.5) if since < 0 else 10 * since)]
+
+    assert [kind for _, kind in play(hands_at, 4, noise=0)] == ["press", "lift"]
+
+
 def test_keeps_hands_apart_when_their_order_changes():
     def hands_at(time):
         hands = [make_hand(300, 300, tap(time, 0.5)), make_hand(800, 300, 20)]

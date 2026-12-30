@@ -30,6 +30,7 @@ class PressSettings:
     stop: float = 0.5  # the fall ends when the speed drops to this share of the top speed
     lift: float = 0.1  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
+    slow_lift: float = 0.25  # how far it rises before the note ends, however long this takes
     lift_steep: float = 0.7  # how much it has to rise compared to its movement sideways
     slide: float = 0.2  # the way along the keys in that time that is not just drifting
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
@@ -87,6 +88,7 @@ class Finger:
         self._start = self._path[0]  # where the current fall began
         self._top_speed = 0.0
         self._jumped = False
+        self._lowest = self._path[0]  # since the press
         self.tip = tip  # in pixels
         self.can_slide = False
         self.is_down = False
@@ -115,6 +117,7 @@ class Finger:
             self._path.popleft()
 
         if self.is_down:
+            self._lowest = max(self._path[-1], self._lowest, key=lambda moment: moment.height)
             if self._is_lifted():
                 self.is_down = False
                 self.start_again()
@@ -136,7 +139,8 @@ class Finger:
 
     def press(self) -> None:
         self.is_down = True
-        self._path = deque([self._path[-1]])
+        self._lowest = self._path[-1]
+        self._path = deque([self._lowest])
 
     def _is_tap(self) -> bool:
         sideways = abs(self._path[-1].x - self._start.x)
@@ -148,11 +152,16 @@ class Finger:
         )
 
     def _is_lifted(self) -> bool:
-        lowest = max(reversed(self._path), key=lambda moment: moment.height)
-        rise = lowest.height - self._path[-1].height
+        recent = max(reversed(self._path), key=lambda moment: moment.height)
+        return self._has_risen(recent, self._settings.lift) or self._has_risen(
+            self._lowest, self._settings.slow_lift
+        )
+
+    def _has_risen(self, start: _Moment, least: float) -> bool:
+        rise = start.height - self._path[-1].height
         # A finger that slides also moves up or down in the picture, but more to the side.
-        sideways = abs(self._path[-1].x - lowest.x)
-        return rise > self._settings.lift and rise > self._settings.lift_steep * sideways
+        sideways = abs(self._path[-1].x - start.x)
+        return rise > least and rise > self._settings.lift_steep * sideways
 
 
 @dataclass(frozen=True)
