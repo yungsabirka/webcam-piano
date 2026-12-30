@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "webcam-piano"
 version = "0.1.0"
-description = "Play a printed piano keyboard on a table, tracked by a laptop webcam"
+description = "Play a virtual piano keyboard on a table, tracked by a laptop webcam"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
