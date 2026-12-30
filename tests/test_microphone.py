@@ -14,19 +14,19 @@ RATE = 48000
 
 
 class FakeStream:
-    """Hears three pieces of 10 ms as soon as it starts."""
+    """Hears three pieces of 10 ms on two channels as soon as it starts."""
 
     delay = 0.03
 
     def __init__(self, callback, **settings):
-        assert settings["samplerate"] == RATE
+        assert (settings["samplerate"], settings["channels"]) == (RATE, 2)
         self._callback = callback
 
     def start(self):
         time = SimpleNamespace(currentTime=7.0, inputBufferAdcTime=7.0 - self.delay)
         for number in range(3):
             status = SimpleNamespace(input_overflow=number == 1)
-            self._callback(np.full((480, 1), number, np.int16), 480, time, status)
+            self._callback(np.full((480, 2), number, np.int16), 480, time, status)
 
     def close(self):
         pass
@@ -35,7 +35,8 @@ class FakeStream:
 @pytest.fixture
 def microphone(monkeypatch):
     monkeypatch.setattr(sd, "query_hostapis", lambda: [])
-    monkeypatch.setattr(sd, "query_devices", lambda *args: {"default_samplerate": 48000.0})
+    device = {"default_samplerate": 48000.0, "max_input_channels": 4}
+    monkeypatch.setattr(sd, "query_devices", lambda *args: device)
     monkeypatch.setattr(sd, "InputStream", FakeStream)
 
 
@@ -48,9 +49,9 @@ def test_saves_the_sound_and_when_it_started(tmp_path, monkeypatch, microphone, 
     with saver:
         assert not saver.is_silent
     with wave.open(str(tmp_path / "sound.wav")) as file:
-        assert file.getframerate() == RATE
+        assert (file.getframerate(), file.getnchannels()) == (RATE, 2)
         sound = np.frombuffer(file.readframes(file.getnframes()), "<i2")
-    np.testing.assert_array_equal(sound, np.repeat([0, 1, 2], 480))
+    np.testing.assert_array_equal(sound, np.repeat([0, 1, 2], 960))
     details = json.loads((tmp_path / "sound.json").read_text())
     assert details["started"] == pytest.approx(now - expected, abs=0.05)
     assert (details["rate"], details["gaps"]) == (RATE, 1)

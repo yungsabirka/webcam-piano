@@ -19,7 +19,10 @@ class SoundSaver:
 
     def __init__(self, path: Path):
         device, settings = windows_device("input")
-        rate = int(sd.query_devices(device, "input")["default_samplerate"])
+        microphone = sd.query_devices(device, "input")
+        rate = int(microphone["default_samplerate"])
+        # Two of them may also tell on which side a tap was.
+        channels = min(microphone["max_input_channels"], 2)
         self._path = path
         self._rate = rate
         self._started: float | None = None
@@ -28,14 +31,14 @@ class SoundSaver:
         self._stream = sd.InputStream(
             samplerate=rate,
             device=device,
-            channels=1,
+            channels=channels,
             dtype="int16",
             latency="high",  # being late does not matter here, but gaps do
             callback=self._save,
             extra_settings=settings,
         )
         self._file = wave.open(str(path), "wb")
-        self._file.setnchannels(1)
+        self._file.setnchannels(channels)
         self._file.setsampwidth(2)
         self._file.setframerate(rate)
 
