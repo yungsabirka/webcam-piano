@@ -4,6 +4,7 @@ import argparse
 import platform
 import sys
 from contextlib import nullcontext
+from pathlib import Path
 
 from webcam_piano import __version__
 from webcam_piano.environment import check_libraries
@@ -37,6 +38,13 @@ def main(argv: list[str] | None = None) -> int:
         "--piano", action="store_true", help="play with the mouse and keyboard, without a camera"
     )
     parser.add_argument(
+        "--print-keyboard",
+        nargs="?",
+        const="keyboard.pdf",
+        metavar="FILE",
+        help="save the keyboard to print as a PDF (default: keyboard.pdf)",
+    )
+    parser.add_argument(
         "--device-test", action="store_true", help="compare hand tracking on the GPU and the CPU"
     )
     args = parser.parse_args(argv)
@@ -46,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         return test_camera(args.camera)
     if args.piano:
         return show_piano()
+    if args.print_keyboard:
+        return save_keyboard(Path(args.print_keyboard))
     if args.device_test:
         return test_devices()
     return show_camera(args.camera, args.rotate, args.device)
@@ -141,6 +151,19 @@ def show_piano() -> int:
     except sd.PortAudioError as error:
         print(f"Could not play sound: {error}", file=sys.stderr)
         return 1
+    return 0
+
+
+def save_keyboard(path: Path) -> int:
+    from webcam_piano.paper import make_pdf
+
+    try:
+        path.write_bytes(make_pdf())
+    except OSError as error:
+        print(f"Could not save the keyboard: {error}", file=sys.stderr)
+        return 1
+    print(f"Saved {path.resolve()}")
+    print("Print it on A4 paper at 100% (actual size).")
     return 0
 
 

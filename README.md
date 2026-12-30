@@ -45,6 +45,7 @@ Press **R** to turn the picture around, which matches your own view of the table
 | `--rotate` | Starts with the picture turned around |
 | `--camera-test` | Measures how fast the camera is in several modes |
 | `--piano` | Plays with the mouse and keyboard, without the camera |
+| `--print-keyboard` | Saves the keyboard to print as `keyboard.pdf` |
 | `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
 | `--device-test` | Compares hand tracking on the GPU and the CPU |
 | `--check` | Only checks that everything is installed |
@@ -56,6 +57,14 @@ Press **R** to turn the picture around, which matches your own view of the table
 ```
 
 This opens one octave without the camera. Click the keys, or press **A** to **K** for the white keys and **W E T Y U** for the black ones. Several letters at once play a chord.
+
+### Print the keyboard
+
+```powershell
+.\.venv\Scripts\webcam-piano --print-keyboard
+```
+
+This saves `keyboard.pdf`. Print it on A4 paper at 100% (actual size) and check that the line at the bottom is 10 cm long. Put the page flat on the table with the black keys toward the laptop. The app will use the four square marks to find the keys, so keep them visible.
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.
 

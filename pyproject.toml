@@ -23,7 +23,7 @@ dependencies = [
 webcam-piano = "webcam_piano.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.17"]
+dev = ["pypdfium2>=5", "pytest>=9", "ruff>=0.17"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
