@@ -1,5 +1,6 @@
 """The window that shows the webcam image with the hand points on it."""
 
+import ctypes
 import sys
 from collections import deque
 from collections.abc import Collection
@@ -36,8 +37,8 @@ TABLE_EDGE = 0.42  # where the far edge of the table should be, as a share of th
 SLOW_CAMERA = "Too dark: turn on a lamp"
 SLOW_FRAME_RATE = 20
 PANEL_WIDTH = 400
-# The letters on the same keys of a Russian or Ukrainian keyboard.
-LATIN = dict(zip("йкрс", "qrhc", strict=True))
+LETTERS = "qrhc"
+NO_KEY = 0xFF
 KEY_ESCAPE = 27
 KEY_ENTER = 13
 
@@ -63,10 +64,18 @@ def is_camera_slow(frame_rate: float, tracking_ms: float) -> bool:
     return 0 < frame_rate < SLOW_FRAME_RATE and tracking_ms < 700 / SLOW_FRAME_RATE
 
 
+def is_key_down(letter: str) -> bool:
+    """Whether a key was down when the newest key message of Windows arrived."""
+    # Its code for a key is the capital Latin letter, whichever layout is active.
+    return bool(ctypes.windll.user32.GetKeyState(ord(letter.upper())) & 0x8000)
+
+
 def letter_of(key: int) -> str:
-    """The Latin letter on a key, in lower case, also while another layout is active."""
-    letter = bytes([key]).decode("cp1251", "ignore").lower()
-    return LATIN.get(letter, letter)
+    """The Latin letter on a key, in lower case, also while a Russian layout is active."""
+    # Windows sends OpenCV a question mark or a code above 127 for a letter that is not Latin.
+    if sys.platform == "win32" and (key == ord("?") or 127 < key < NO_KEY):
+        return next((letter for letter in LETTERS if is_key_down(letter)), "")
+    return chr(key).lower()
 
 
 def draw_hand(image: np.ndarray, points: np.ndarray) -> None:
@@ -390,7 +399,7 @@ def run(
     frame_rate = FrameRate()
     window = Window(rotate, use_paper, synth)
     number = 0
-    key = 0xFF  # the last one pressed, where 0xFF means none
+    key = NO_KEY  # the last one pressed
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
     cv2.setMouseCallback(WINDOW, window.on_mouse)
     try:
@@ -432,7 +441,7 @@ def run(
             if clean_video:
                 clean_video.add(frame.image, frame.time)
             cv2.imshow(WINDOW, image)
-            key = cv2.waitKey(1) & 0xFF
+            key = cv2.waitKey(1) & NO_KEY
             if test and key == KEY_ENTER:
                 test.skip()
             elif HAS_SETTINGS and letter_of(key) == "c":

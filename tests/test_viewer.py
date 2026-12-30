@@ -1,6 +1,9 @@
+import sys
+
 import numpy as np
 import pytest
 
+from webcam_piano import viewer
 from webcam_piano.model import load_model
 from webcam_piano.tracker import FINGERTIPS, POINTS_PER_HAND, HandTracker
 from webcam_piano.viewer import FINGERTIP_COLOR, FrameRate, draw_hand, is_camera_slow, letter_of
@@ -21,14 +24,24 @@ def test_warns_only_when_the_camera_is_the_reason():
     assert not is_camera_slow(0, tracking_ms=12)  # nothing measured yet
 
 
-@pytest.mark.parametrize("letters", ["qrhc", "QRHC", "йкрс", "ЙКРС"])
-def test_letters_work_on_a_russian_keyboard(letters):
-    assert "".join(letter_of(key) for key in letters.encode("cp1251")) == "qrhc"
+def test_reads_latin_letters():
+    assert "".join(letter_of(ord(letter)) for letter in "qrhcQRHC") == "qrhcqrhc"
 
 
-def test_knows_every_key_code():
-    # 0xFF means that no key was pressed.
-    assert not {letter_of(key) for key in (0xFF, 0, 13, 27, 32, 0x98)} & set("qrhc")
+@pytest.mark.parametrize("code", [ord("?"), 0xEA], ids=["UTF-8", "Cyrillic"])
+def test_letters_work_on_a_russian_keyboard(monkeypatch, code):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(viewer, "is_key_down", lambda letter: letter == "r")
+    assert letter_of(code) == "r"
+    # A key that is still down must not count again.
+    assert letter_of(viewer.NO_KEY) != "r"
+    monkeypatch.setattr(viewer, "is_key_down", lambda letter: False)
+    assert letter_of(code) == ""
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="asks Windows")
+def test_no_letter_is_down():
+    assert not any(map(viewer.is_key_down, viewer.LETTERS))
 
 
 def test_draws_fingertips_and_allows_points_outside_the_image():
