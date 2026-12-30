@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from webcam_piano.calibration import Page, PageFinder
-from webcam_piano.camera import Camera
+from webcam_piano.camera import HAS_SETTINGS, Camera
 from webcam_piano.guided_test import GuidedTest
 from webcam_piano.hands import hand_mask
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
@@ -298,7 +298,8 @@ class Window:
                 if self.is_playing
                 else "Mouse, + and -: change   0: new"
             )
-        return [*lines, "R: turn picture   H: hand points", "Esc: quit"]
+        camera = "C: camera settings   " if HAS_SETTINGS else ""
+        return [*lines, "R: turn picture   H: hand points", f"{camera}Esc: quit"]
 
     def corners_in_camera(self, size: tuple[int, int]) -> np.ndarray | None:
         if self.keyboard and self.keyboard.is_placed:
@@ -424,6 +425,8 @@ def run(
             key = cv2.waitKey(1) & 0xFF
             if test and key == KEY_ENTER:
                 test.skip()
+            elif HAS_SETTINGS and key in (ord("c"), ord("C")):
+                camera.open_settings()
             elif not window.on_key(key):
                 return
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:

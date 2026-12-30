@@ -27,7 +27,7 @@ py -3.12 -m venv .venv
 
 ## Start
 
-Put a lamp near the table. In a dark room, the webcam takes only 10 to 15 images per second instead of 30, and the app misses taps. It tells you when it is too dark. Then run:
+Put a lamp near the table. In a dark room, the webcam takes only 10 to 15 images per second instead of 30, and the app misses taps. It tells you when it is too dark. If you have no lamp, see [Play in a dark room](#play-in-a-dark-room). Then run:
 
 ```powershell
 .\.venv\Scripts\webcam-piano
@@ -56,6 +56,16 @@ Press **0** at any time to place the piano again. For small changes, press **Spa
 - Turn the mouse wheel, or press **+** and **-**, to change its size.
 
 If the laptop or its screen moves, place the piano again. Press **H** to hide or show the points on your hands.
+
+### Play in a dark room
+
+Windows lets many webcams slow down in the dark, so that each image gets more light. For playing, more images are better than bright ones:
+
+1. Press **C** while the app runs. Windows shows the settings of your camera.
+2. Open the tab **Camera Control** and turn off **Low Light Compensation**. Not every camera has this setting.
+3. Look at the number of images per second (FPS) in the top left corner. It should go up to about 30, and the picture gets darker.
+
+If the app then loses your hands, turn the setting on again and use a lamp.
 
 ### Options
 

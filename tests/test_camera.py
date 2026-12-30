@@ -61,6 +61,19 @@ def test_reports_a_camera_that_hangs():
         capture.allowed.release()
 
 
+def test_opens_the_settings_between_two_images():
+    capture = FakeCapture(frames=2)
+    changes = []
+    capture.set = lambda prop, value: changes.append((prop, capture.remaining))
+    with Camera(capture) as camera:
+        camera.open_settings()
+        capture.allowed.release()
+        assert camera.next_frame().number == 1
+        capture.allowed.release(2)
+        assert camera.next_frame(after=1).number == 2
+    assert changes == [(cv2.CAP_PROP_SETTINGS, 1)]
+
+
 class SteadyCapture:
     """Sends a frame every 20 ms, in the given format."""
 

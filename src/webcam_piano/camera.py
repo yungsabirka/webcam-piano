@@ -21,6 +21,7 @@ BACKENDS = (
     else {"default": cv2.CAP_ANY}
 )
 DEFAULT_BACKEND = next(iter(BACKENDS))
+HAS_SETTINGS = DEFAULT_BACKEND == "DirectShow"
 
 
 class CameraError(Exception):
@@ -101,6 +102,7 @@ class Camera:
         self._changed = threading.Condition()
         self._latest: Frame | None = None
         self._running = True
+        self._wants_settings = False
         self._thread = threading.Thread(target=self._read_frames, daemon=True)
 
     def __enter__(self) -> "Camera":
@@ -126,9 +128,17 @@ class Camera:
                 raise CameraError("The camera stopped sending images.")
             return self._latest
 
+    def open_settings(self) -> None:
+        """Show the window with the camera's own settings. Only Windows has one."""
+        self._wants_settings = True
+
     def _read_frames(self) -> None:
         number = 0
         while self._running:
+            if self._wants_settings:
+                self._wants_settings = False
+                # Here, because OpenCV does not allow it during a read. It returns at once.
+                self._capture.set(cv2.CAP_PROP_SETTINGS, 1)
             ok, image = self._capture.read()
             with self._changed:
                 if ok:
