@@ -3,8 +3,8 @@
 One camera cannot measure how far a finger is above the table. But the webcam looks down at the
 hands, so a falling fingertip moves down in its picture. A press is a quick fall that suddenly
 stops. Many people move the whole hand when they tap, so all fingertips fall together. Then only
-one of them plays. That is the index finger, unless another one clearly falls farther than the rest
-of its hand.
+one of them plays. That is the index finger, unless all fingers may play and another one clearly
+falls farther than the rest of its hand.
 """
 
 from collections import deque
@@ -23,6 +23,8 @@ INDEX_KNUCKLE, MIDDLE_KNUCKLE, LITTLE_KNUCKLE = 5, 9, 17
 class PressSettings:
     """Distances are in palm widths (about 7 cm), so they fit any camera distance."""
 
+    # The points of the other fingers jump more often, which would play wrong notes.
+    all_fingers: bool = False
     # Chosen with recordings of real taps, so that gentle ones count too.
     fall: float = 0.19  # the shortest fall that counts as a press
     longest_fall: float = 1.0  # a longer one is a whole arm that moves
@@ -35,6 +37,7 @@ class PressSettings:
     slide: float = 0.2  # the way along the keys in that time that is not just drifting
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
     jump: float = 0.8  # a longer way between two images is a mistake of the tracking
+    hop: float = 0.3  # the same for the other fingers, which have to be clearer
     alone: float = 0.12  # seconds after a press in which no other finger of that hand plays
     index_bonus: float = 0.1  # added to the index finger's fall when fingers are compared
     apart: float = 0.3  # how much farther than the rest another finger has to fall
@@ -98,17 +101,27 @@ class Finger:
         return self._path[-1].height - self._start.height
 
     @property
+    def has_jumped(self) -> bool:
+        """Whether the tracking has made a mistake during the current fall."""
+        return self._jumped
+
+    @property
     def is_sliding(self) -> bool:
         """Whether it moves along the keys on purpose, and does not just drift."""
         places = [moment.x for moment in self._path]
         return self.can_slide and max(places) - min(places) > self._settings.slide
 
-    def update(self, tip: np.ndarray, width: float, time: float, down: int) -> str | None:
-        """Return "tap" when a fall stops, "lift" when a finger that is down rises, or None."""
+    def update(
+        self, tip: np.ndarray, width: float, time: float, down: int, jumped: bool = False
+    ) -> str | None:
+        """Return "tap" when a fall stops, "lift" when a finger that is down rises, or None.
+
+        `jumped` says that this step is a mistake of the tracking.
+        """
         # Add up the movements, so that a trembling palm width does not look like one.
         step = (tip - self.tip) / width
         self.tip = tip
-        self._jumped |= bool(np.linalg.norm(step) > self._settings.jump)
+        self._jumped |= jumped or bool(np.linalg.norm(step) > self._settings.jump)
         self._place = self._place + step * (1, down)
         self._filter.update(float(self._place[1]), time)
         height, speed = self._filter.value, self._filter.speed
@@ -187,15 +200,28 @@ class Hand:
         self.place, self.seen = points[MIDDLE_KNUCKLE], time
         self._width += 0.2 * (_width(points) - self._width)
         events, taps = [], []
-        for finger, tip in zip(self.fingers, points[list(FINGERTIPS)], strict=True):
-            kind = finger.update(tip, self._width, time, down)
+        before = np.array([finger.tip for finger in self.fingers])
+        for number, tip in enumerate(points[list(FINGERTIPS)]):
+            finger = self.fingers[number]
+            hopped = number != INDEX and self._has_hopped(number, tip, before)
+            kind = finger.update(tip, self._width, time, down, hopped)
             if kind == "lift":
                 events.append(Event("lift", finger))
-            elif kind == "tap":
+            elif kind == "tap" and self._may_play(finger):
                 taps.append(finger)
+            elif kind == "tap":
+                finger.start_again()
         if taps:
             events += self._choose(taps, time)
         return events
+
+    def _may_play(self, finger: Finger) -> bool:
+        return self._settings.all_fingers or finger is self.fingers[INDEX]
+
+    def _has_hopped(self, number: int, tip: np.ndarray, before: np.ndarray) -> bool:
+        """Whether the tracking has moved a fingertip on its own or took it for a neighbour's."""
+        ways = np.linalg.norm(before - tip, axis=1) / self._width
+        return bool(ways[number] > self._settings.hop or ways[number] > ways.min())
 
     def _score(self, finger: Finger, free: list[Finger]) -> float:
         if finger is self.fingers[INDEX]:
@@ -206,10 +232,16 @@ class Hand:
 
     def _choose(self, taps: list[Finger], time: float) -> list[Event]:
         """When the whole hand falls, find the one finger that has tapped."""
-        free = [finger for finger in self.fingers if not finger.is_down]
+        free = [
+            finger
+            for finger in self.fingers
+            if not finger.is_down
+            and self._may_play(finger)
+            and (finger is self.fingers[INDEX] or not finger.has_jumped)
+        ]
         scores = {finger: self._score(finger, free) for finger in free}
-        leader = max(free, key=scores.get)
-        if scores[leader] == -np.inf:
+        leader = max(free, key=scores.get, default=None)
+        if leader is None or scores[leader] == -np.inf:
             for finger in taps:
                 finger.start_again()
             return []

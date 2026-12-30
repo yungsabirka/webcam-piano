@@ -5,8 +5,9 @@ import pytest
 
 from webcam_piano.calibration import Page
 from webcam_piano.player import Player
-from webcam_piano.press import PressDetector
+from webcam_piano.press import PressDetector, PressSettings
 from webcam_piano.tracker import FINGERTIPS
+from webcam_piano.viewer import Window
 
 FRAME = 1 / 30
 PALM = 120  # pixels, about 7 cm
@@ -141,9 +142,11 @@ class FakeSynth:
 PAGE = Page([(0, 0), (1, 0), (1, 1), (0, 1)], [(1000, 500), (200, 500), (200, 300), (1000, 300)])
 
 
-def play_notes(hands_at, seconds, page=PAGE):
+def play_notes(hands_at, seconds, page=PAGE, all_fingers=False):
     synth = FakeSynth()
     player = Player(synth)
+    if all_fingers:
+        player.switch_fingers()
     for number in range(int(seconds / FRAME)):
         time = number * FRAME
         player.update(page, hands_at(time), 5 + time, 1)
@@ -189,8 +192,8 @@ def spread_hand(palm_y, heights, palm_x=400, tips=(0.5, 0.2, 0.0, -0.2, -0.5)):
     return hand
 
 
-def pressed_fingers(hands_at, seconds):
-    detector = PressDetector()
+def pressed_fingers(hands_at, seconds, all_fingers=True):
+    detector = PressDetector(PressSettings(all_fingers=all_fingers))
     fingers = []
     for number in range(int(seconds / FRAME)):
         for event in detector.update(hands_at(number * FRAME), 5 + number * FRAME):
@@ -207,6 +210,7 @@ def test_every_finger_can_play(number):
         return [spread_hand(200, heights)]
 
     assert pressed_fingers(hands_at, 1.5) == [number]
+    assert pressed_fingers(hands_at, 1.5, all_fingers=False) == [1] * (number == 1)
 
 
 def test_only_the_leading_finger_plays_when_the_whole_hand_falls():
@@ -224,6 +228,28 @@ def test_a_jump_of_the_tracking_does_not_play():
         return [make_hand(400, 300 + (110 if time > 0.8 else 0), 20)]
 
     assert play(hands_at, 1.5, noise=0) == []
+
+
+@pytest.mark.parametrize("index_taps", [True, False])
+def test_a_finger_that_is_taken_for_its_neighbour_does_not_play(index_taps):
+    def hands_at(time):
+        index = tap(time, 0.7, height=30, fall=0.12) if index_taps else 30
+        hand = spread_hand(200, [60, index, 60, 0, 70], tips=(0.5, 0.2, 0.0, -0.2, -0.3))
+        if time > 0.75:
+            hand[FINGERTIPS[4]] = hand[FINGERTIPS[3]]  # the little finger's point hops
+        return [hand]
+
+    # And it does not keep the index finger from playing.
+    assert pressed_fingers(hands_at, 1.5) == [1] * index_taps
+
+
+def test_f_switches_between_the_index_fingers_and_all():
+    window = Window()
+    assert not window.player.all_fingers
+    window.on_key(ord("f"))
+    assert window.player.all_fingers
+    window.on_key(ord("f"))
+    assert not window.player.all_fingers
 
 
 def test_sliding_plays_the_next_keys():
@@ -266,7 +292,7 @@ def test_a_resting_middle_finger_does_not_slide():
         heights = [40, 40, tap(time, 0.7, height=40, hold=2), 40, 40]
         return [spread_hand(240, heights, palm_x=x)]
 
-    _, calls = play_notes(hands_at, 3.5)
+    _, calls = play_notes(hands_at, 3.5, all_fingers=True)
     assert calls == [("press", 60), ("release", 60)]
 
 

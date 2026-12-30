@@ -2,7 +2,7 @@
 
 Play a virtual piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. You can play one octave with all ten fingers, one note at a time with each hand. A hand that drops quickly looks like a tap to the webcam, so some notes may still play by mistake.
+The project is at an early stage. You can play one octave with both index fingers, or with all ten fingers, one note at a time with each hand. A hand that drops quickly looks like a tap to the webcam, so some notes may still play by mistake.
 
 ## Install on Windows
 
@@ -41,11 +41,13 @@ A window shows the webcam and the points it follows on your hands. Tilt the lapt
 
 You can also do it with one hand. Keep your index finger still at one end until the green circle is full, move it to the other end and keep it still again. To correct the first end, keep your finger still at a better place nearby.
 
-Tap the table with any finger to play. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. The key turns green until you lift the finger. Keep an index finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
+Tap the table with an index finger to play. The key turns green until you lift the finger. Keep an index finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
 
 The first start downloads the hand tracking model (8 MB, from Google). The video stays on your computer.
 
 At the start, the app checks whether hand tracking is faster on the GPU or the CPU and uses the faster one. If the GPU does not work, it uses the CPU.
+
+Press **F** to play with all fingers, and again to go back to the index fingers. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. With all fingers, more notes play by mistake.
 
 Press **R** to turn the picture around, which matches your own view of the table, and **Esc** to quit.
 

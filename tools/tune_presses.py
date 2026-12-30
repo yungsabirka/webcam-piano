@@ -22,17 +22,16 @@ from webcam_piano.press import PressDetector, PressSettings
 from webcam_piano.tracker import FINGERTIPS
 
 GRID = {
-    "fall": (0.15, 0.19),
-    "longest_fall": (1.0, 1.4),
-    "speed": (1.0, 1.2),
-    "stop": (0.5, 0.7),
+    "all_fingers": (False, True),
+    "fall": (0.12, 0.15, 0.19),
+    "speed": (0.8, 1.0, 1.2),
+    "stop": (0.5, 0.7, 0.9),
     "steep": (0.7, 1.0, 1.4),
-    "index_bonus": (0.0, 0.1),
-    "apart": (0.2, 0.3),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "little")
 QUIET_STEPS = ("hover", "rest")
-EARLY, LATE = 0.25, 0.3  # how far a press may be from the tap
+# How far a press may be from the tap. A quick setting may already play while the finger falls.
+EARLY, LATE = 0.5, 0.3
 
 
 def load(folder: Path) -> tuple[list[tuple[float, list[np.ndarray], str]], dict]:
@@ -76,14 +75,15 @@ def presses(frames, settings: PressSettings) -> list[tuple[float, str, str]]:
 def score(found, taps) -> dict:
     result = {"hits": 0, "right": 0, "extra": 0, "delays": []}
     for step, items in taps.items():
-        left = {time: finger for time, name, finger in found if name == step}
+        left = [(time, finger) for time, name, finger in found if name == step]
         for tap, finger in items:
-            near = [time for time in left if -EARLY <= time - tap <= LATE]
+            near = [press for press in left if -EARLY <= press[0] - tap <= LATE]
             if near:
-                best = min(near, key=lambda time: abs(time - tap))
+                best = min(near, key=lambda press: abs(press[0] - tap))
+                left.remove(best)
                 result["hits"] += 1
-                result["right"] += left.pop(best) == finger
-                result["delays"].append(best - tap)
+                result["right"] += best[1] == finger
+                result["delays"].append(best[0] - tap)
         result["extra"] += len(left)
     result["quiet"] = sum(step in QUIET_STEPS for _, step, _ in found)
     return result

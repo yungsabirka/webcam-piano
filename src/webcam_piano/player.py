@@ -4,14 +4,15 @@ import numpy as np
 
 from webcam_piano.calibration import Page
 from webcam_piano.keyboard import Key, key_near
-from webcam_piano.press import Finger, PressDetector
+from webcam_piano.press import Finger, PressDetector, PressSettings
 
 
 class Player:
     def __init__(self, synth=None):
         """`synth` needs press(note) and release(note). Without one, playing stays silent."""
         self._synth = synth
-        self._detector = PressDetector()
+        self.all_fingers = False  # or only the index fingers
+        self._detector = self._new_detector()
         self._held: dict[Finger, Key] = {}
         self._next: dict[Finger, Key] = {}  # keys that fingers have just reached
 
@@ -54,7 +55,15 @@ class Player:
         """End all notes and forget the hands."""
         for finger in list(self._held):
             self._let_go(finger)
-        self._detector = PressDetector()
+        self._detector = self._new_detector()
+
+    def switch_fingers(self) -> None:
+        """Change between the index fingers and all fingers."""
+        self.all_fingers = not self.all_fingers
+        self.stop()
+
+    def _new_detector(self) -> PressDetector:
+        return PressDetector(PressSettings(all_fingers=self.all_fingers))
 
     def _let_go(self, finger: Finger) -> None:
         key = self._held.pop(finger, None)

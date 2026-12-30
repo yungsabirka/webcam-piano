@@ -39,7 +39,7 @@ SLOW_CAMERA = "Too dark: turn on a lamp"
 SLOW_FRAME_RATE = 20
 MUTE = "The microphone hears nothing"
 PANEL_WIDTH = 400
-LETTERS = "qrhc"
+LETTERS = "qrhcf"
 NO_KEY = 0xFF
 KEY_ESCAPE = 27
 KEY_ENTER = 13
@@ -333,7 +333,13 @@ class Window:
                 else "Mouse, + and -: change   0: new"
             )
         camera = "C: camera settings   " if HAS_SETTINGS else ""
-        return [*lines, "R: turn picture   H: hand points", f"{camera}Esc: quit"]
+        fingers = "index" if self.player.all_fingers else "all"
+        return [
+            *lines,
+            f"F: play with {fingers} fingers",
+            "R: turn picture   H: hand points",
+            f"{camera}Esc: quit",
+        ]
 
     def corners_in_camera(self, size: tuple[int, int]) -> np.ndarray | None:
         if self.keyboard and self.keyboard.is_placed:
@@ -385,6 +391,8 @@ class Window:
                 self.finder.reset()
         elif letter == "h":
             self.show_points = not self.show_points
+        elif letter == "f":
+            self.player.switch_fingers()
         elif self.keyboard:
             if key in (ord(" "), KEY_ENTER):
                 self._switch_playing()
