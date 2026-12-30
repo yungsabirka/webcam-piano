@@ -16,12 +16,14 @@ import numpy as np
 from webcam_piano.press import PressDetector, PressSettings
 
 GRID = {
-    "fall": (0.12, 0.18, 0.25, 0.32),
-    "speed": (0.8, 1.2, 1.6, 2.0),
-    "stop": (0.4, 0.6),
-    "lift": (0.07, 0.14),
-    "knuckle": (0.0, 0.3, 0.6, 1.0),
-    "steep": (0.0, 1.0, 1.5),
+    "fall": (0.15, 0.19, 0.23),
+    "speed": (0.8, 1.0, 1.2, 1.6),
+    "stop": (0.4, 0.5, 0.6),
+    "lift": (0.1, 0.14, 0.18),
+    "knuckle": (0.0, 0.3),
+    "longest_fall": (0.8, 1.0, 5.0),
+    "settle": (0.0, 0.3, 0.5),
+    "steep": (1.0,),
 }
 QUIET_STEPS = ("hover", "rest")
 EARLY, LATE = 0.25, 0.25  # how far a press may be from the tap

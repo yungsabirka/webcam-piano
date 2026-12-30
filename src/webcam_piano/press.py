@@ -19,12 +19,15 @@ INDEX_KNUCKLE, LITTLE_KNUCKLE = 5, 17
 class PressSettings:
     """Distances are in palm widths (about 7 cm), so they fit any camera distance."""
 
-    fall: float = 0.18  # the shortest fall that counts as a press
+    # Chosen with a recording of 39 real taps, so that gentle ones count too.
+    fall: float = 0.19  # the shortest fall that counts as a press
+    longest_fall: float = 1.0  # a longer one is a whole arm that moves
     speed: float = 1.2  # the lowest top speed of that fall, per second
-    stop: float = 0.6  # the fall ends when the speed drops to this share of the top speed
-    lift: float = 0.07  # how far the finger rises before the note ends
+    stop: float = 0.5  # the fall ends when the speed drops to this share of the top speed
+    lift: float = 0.14  # how far the finger rises before the note ends
     knuckle: float = 0.0  # how much of the knuckle's own movement to leave out, from 0 to 1
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
+    settle: float = 0.3  # seconds that a new hand has to be seen before it can play
     lost: float = 0.25  # seconds until a hand that is not seen any more lets go
 
 
@@ -62,6 +65,7 @@ class Finger:
     def __init__(self, settings: PressSettings):
         self._settings = settings
         self._height = OneEuroFilter()  # grows as the fingertip falls
+        self._first_seen = 0.0
         self._fallen = 0.0
         self._width = 0.0
         self._points = np.zeros((2, 2))
@@ -81,6 +85,7 @@ class Finger:
         width = max(float(np.linalg.norm(hand[INDEX_KNUCKLE] - hand[LITTLE_KNUCKLE])), 1.0)
         points = hand[[INDEX_FINGERTIP, INDEX_KNUCKLE]]
         if first:
+            self._first_seen = time
             self._width, self._points = width, points
         # Add up the movements, so that a trembling palm width does not look like one.
         self._width += 0.2 * (width - self._width)
@@ -117,7 +122,8 @@ class Finger:
         fall = value - self._start
         sideways = abs(x - self._start_x) / self._width
         return (
-            fall >= self._settings.fall
+            self._settings.fall <= fall <= self._settings.longest_fall
+            and self.seen - self._first_seen >= self._settings.settle
             and self._top_speed >= self._settings.speed
             and fall >= self._settings.steep * sideways
         )

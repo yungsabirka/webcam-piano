@@ -123,7 +123,9 @@ def test_the_other_hand_takes_over_from_one_that_is_still():
     show_both(0, 5, pinching_hand(left, is_open=True), pinching_hand(right, is_open=True))
     show_both(5, 30, pinching_hand(left), pinching_hand(right, is_open=True))
     show_both(35, 10, pinching_hand(left), pinching_hand(right))
-    show_both(45, 5, pinching_hand(left), pinching_hand((0.75, 0.6)))
+    np.testing.assert_allclose(window.keyboard.corners(), CORNERS)  # it has not moved yet
+    for step in range(10):
+        show_both(45 + step, 1, pinching_hand(left), pinching_hand((0.8 - step / 80, 0.6)))
     assert (window.keyboard.corners()[:, 0] < CORNERS[:, 0] - 0.04).all()
 
 
@@ -242,6 +244,20 @@ def test_keyboard_stays_in_the_picture_and_on_the_table():
     for near, far in (corners[[0, 3]], corners[[1, 2]]):
         slopes = [(x - 0.5) / (y + 0.7) for x, y in (near, far)]
         assert slopes[0] == pytest.approx(slopes[1])
+
+
+def test_keyboard_comes_back_from_the_far_corner():
+    keyboard = placed_keyboard()
+    keyboard.grab(0.5, 0.7)
+    for step in range(1, 21):
+        keyboard.drag(0.5 - step / 40, 0.7 - step / 30)
+    keyboard.release()
+    assert 0.55 <= keyboard.corners()[:, 1].max() < 0.7
+    keyboard.grab(0.3, 0.4)
+    for step in range(1, 11):
+        keyboard.drag(0.3, 0.4 + step / 20)
+    assert keyboard.corners()[:, 1].max() > 0.9
+    assert keyboard.corners()[:, 0].min() >= -1e-6
 
 
 def test_a_corner_cannot_fold_the_keyboard():

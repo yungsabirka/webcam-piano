@@ -17,8 +17,9 @@ HOLD = 0.18  # how long the fingers have to touch before it counts
 PART = 0.1  # how long they have to be open before it ends
 CLOSING = 1.0  # only a hand that was open this recently can start, so a resting fist does not
 SETTLE = 0.15  # the fingertips already drift this long before they visibly part
-STILL = 0.6  # another hand can take over from one that has not moved for this long
+STILL = 0.6  # another hand that moves can take over from one that has been still for this long
 LOST = 0.7  # how long the hand may be out of sight
+MOVED = 0.25  # a movement that is not just trembling, in palm widths
 REACH = 3.0  # how far a hand may jump between two pictures, in palm widths
 
 
@@ -28,6 +29,7 @@ class _Hand:
         self.seen = time
         self.open_at = -np.inf
         self.closed_since: float | None = None
+        self.closed_at = place
 
     def update(self, points: np.ndarray, time: float) -> None:
         self.place, self.seen = _middle(points), time
@@ -38,7 +40,11 @@ class _Hand:
         if self.gap >= CLOSED:
             self.closed_since = None
         elif self.closed_since is None:
-            self.closed_since = time
+            self.closed_since, self.closed_at = time, self.place
+
+    def has_moved(self) -> bool:
+        """Whether it has moved since the fingers touched, which a resting hand does not."""
+        return float(np.linalg.norm(self.place - self.closed_at)) > MOVED * self.palm
 
     def has_just_pinched(self, time: float) -> bool:
         if self.closed_since is None or time - self.closed_since < HOLD:
@@ -60,7 +66,9 @@ class Pinch:
         self._match(hands, time)
         if self._active is None or self._is_still(time):
             for hand in self._hands:
-                if hand is not self._active and hand.seen == time and hand.has_just_pinched(time):
+                if hand is self._active or hand.seen < time or not hand.has_just_pinched(time):
+                    continue
+                if self._active is None or hand.has_moved():
                     return self._start(hand, time)
         if self._active is None:
             return None
@@ -111,7 +119,7 @@ class Pinch:
         if time - self._path[0][0] < STILL:
             return False
         recent = [place for moment, place in self._path if time - moment <= STILL]
-        return not recent or np.ptp(recent, axis=0).max() < 0.25 * self._active.palm
+        return not recent or np.ptp(recent, axis=0).max() < MOVED * self._active.palm
 
     def _finish(self) -> str:
         self.end = self.point

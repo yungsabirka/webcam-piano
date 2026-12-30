@@ -12,6 +12,7 @@ KEYBOARD_CORNERS = [(0, 0), (1, 0), (1, 1), (0, 1)]
 VANISHING_POINT = (0.5, -0.7)
 SHORTEST = 0.35  # the least length of the keys, as a share of the keyboard's width
 NARROWEST = 0.2  # as a share of the picture's width
+HIGHEST = 0.55  # the near edge cannot go up farther, because the player sits there
 GRIP = 0.03  # how close to a corner the mouse grabs it, as a share of the picture's width
 SMALLEST_AREA = 0.01  # as a share of the picture
 
@@ -134,8 +135,14 @@ def _slide(corners: np.ndarray, start: np.ndarray, end: np.ndarray) -> np.ndarra
 
     center, horizon = VANISHING_POINT
     moved = to_table(corners) + to_table(end) - to_table(start)
-    depth = np.maximum(moved[:, 1:], 1e-3)
-    return np.concatenate([center + moved[:, :1] / depth, horizon + 1 / depth], axis=1)
+    y = horizon + 1 / np.maximum(moved[:, 1], 1e-3)
+    # Closer to the camera it looks wider. Shift it sideways rather than out of the picture.
+    left, right = -center * moved[:, 1], (1 - center) * moved[:, 1]
+    shift = np.maximum(left - moved[:, 0], 0).max() + np.minimum(right - moved[:, 0], 0).min()
+    x = center + (moved[:, 0] + shift) / np.maximum(moved[:, 1], 1e-3)
+    if y.max() < HIGHEST:
+        return corners
+    return np.stack([x, y], axis=1)
 
 
 def _is_usable(corners: np.ndarray) -> bool:

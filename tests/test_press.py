@@ -76,13 +76,30 @@ def test_starts_the_note_soon_after_the_finger_lands():
 
 def test_hovering_for_30_seconds_plays_at_most_one_note():
     def hands_at(time):
-        # Both hands wander over the keys while the fingers slowly move up and down.
+        # Both hands wander over the keys while the fingers slowly move up and down. A whole hand
+        # that drops quickly looks like a tap, so they stay at about the same height.
         x = 400 + 150 * np.sin(time * 1.3)
-        y = 300 + 40 * np.sin(time * 2.1)
+        y = 300 + 15 * np.sin(time * 2.1)
         height = 18 + 6 * np.sin(time * 4)
         return [make_hand(x, y, height), make_hand(x + 400, y, height)]
 
     assert sum(kind == "press" for _, kind in play(hands_at, 30)) <= 1
+
+
+def test_a_tap_with_the_whole_hand():
+    def hands_at(time):
+        fallen = 20 - min(tap(time, 0.6 + i, height=20, fall=0.3) for i in range(5))
+        return [make_hand(400, 300 + 2 * fallen, 20)]
+
+    presses = [time for time, kind in play(hands_at, 5.5) if kind == "press"]
+    assert len(presses) == 5
+
+
+def test_a_hand_that_comes_into_the_picture_does_not_play():
+    def hands_at(time):
+        return [make_hand(400, 300 + min(time * 900, 150), 20)] if time > 0.05 else []
+
+    assert play(hands_at, 1) == []
 
 
 def test_a_hand_that_disappears_lets_go():

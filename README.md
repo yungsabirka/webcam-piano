@@ -2,7 +2,7 @@
 
 Play a virtual piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. You can play one octave with both index fingers. Telling a press from a hovering finger is not tuned yet, so some notes may be missed or play by mistake.
+The project is at an early stage. You can play one octave with both index fingers. A hand that drops quickly looks like a tap to the webcam, so some notes may still play by mistake.
 
 ## Install on Windows
 
