@@ -1,0 +1,154 @@
+"""Tests with simulated hands. They cannot show how well real hands are recognized."""
+
+import numpy as np
+import pytest
+
+from webcam_piano.calibration import Page
+from webcam_piano.player import Player
+from webcam_piano.press import PressDetector
+
+FRAME = 1 / 30
+PALM = 120  # pixels, about 7 cm
+PIXELS_PER_MM = 1.2  # for height above the table, which the webcam sees at an angle
+
+
+def make_hand(palm_x, palm_y, height_mm, down=1):
+    """A hand whose index finger points toward the laptop, height_mm above the table."""
+    hand = np.tile([float(palm_x), float(palm_y)], (21, 1))
+    hand[17] = (palm_x + PALM, palm_y)
+    hand[8] = (palm_x, palm_y + down * (90 - height_mm * PIXELS_PER_MM))
+    return hand
+
+
+def tap(time, start, height=20, fall=0.08, hold=0.25, rise=0.1):
+    """The fingertip's height during one tap that begins at `start`."""
+    since = time - start
+    if since < 0 or since > fall + hold + rise:
+        return height
+    if since < fall:
+        return height * (1 - (since / fall) ** 2)
+    if since < fall + hold:
+        return 0
+    return height * (since - fall - hold) / rise
+
+
+def play(hands_at, seconds, noise=0.8, down=1, seed=0):
+    """Return (time, kind) of every event."""
+    random = np.random.default_rng(seed)
+    detector = PressDetector()
+    events = []
+    for number in range(int(seconds / FRAME)):
+        time = 10 + number * FRAME
+        hands = [hand + random.normal(0, noise, hand.shape) for hand in hands_at(time - 10)]
+        events += [(time - 10, event.kind) for event in detector.update(hands, time, down)]
+    return events
+
+
+@pytest.mark.parametrize("down", [1, -1], ids=["normal", "turned around"])
+@pytest.mark.parametrize("fall", [0.06, 0.1, 0.14])
+def test_plays_at_least_18_of_20_taps(fall, down):
+    # Taps start at different moments between two images.
+    starts = [0.5 + i * 0.71 for i in range(20)]
+
+    def hands_at(time):
+        height = min(tap(time, start, fall=fall) for start in starts)
+        return [make_hand(400, 300, height, down)]
+
+    events = play(hands_at, 16, down=down)
+    presses = [time for time, kind in events if kind == "press"]
+    lifts = [time for time, kind in events if kind == "lift"]
+    hits = [start for start in starts if any(0 < t - start - fall / 2 < 0.2 for t in presses)]
+    assert len(hits) >= 18
+    assert len(presses) <= 21
+    assert abs(len(lifts) - len(presses)) <= 1
+
+
+def test_starts_the_note_soon_after_the_finger_lands():
+    delays = []
+    for i in range(30):
+        start = 1 + i * 0.0037
+        events = play(lambda t, s=start: [make_hand(400, 300, tap(t, s))], 1.4, seed=i)
+        landed = start + 0.08
+        delays += [time - landed for time, kind in events if kind == "press"]
+    assert len(delays) >= 27
+    assert np.median(delays) < 0.07
+
+
+def test_hovering_for_30_seconds_plays_at_most_one_note():
+    def hands_at(time):
+        # Both hands wander over the keys while the fingers slowly move up and down.
+        x = 400 + 150 * np.sin(time * 1.3)
+        y = 300 + 40 * np.sin(time * 2.1)
+        height = 18 + 6 * np.sin(time * 4)
+        return [make_hand(x, y, height), make_hand(x + 400, y, height)]
+
+    assert sum(kind == "press" for _, kind in play(hands_at, 30)) <= 1
+
+
+def test_a_hand_that_disappears_lets_go():
+    def hands_at(time):
+        return [make_hand(400, 300, tap(time, 0.5, hold=9))] if time < 1 else []
+
+    assert [kind for _, kind in play(hands_at, 2, noise=0)] == ["press", "lift"]
+
+
+def test_keeps_hands_apart_when_their_order_changes():
+    def hands_at(time):
+        hands = [make_hand(300, 300, tap(time, 0.5)), make_hand(800, 300, 20)]
+        return hands if int(time / FRAME) % 2 else hands[::-1]
+
+    assert [kind for _, kind in play(hands_at, 1.5, noise=0)] == ["press", "lift"]
+
+
+class FakeSynth:
+    def __init__(self):
+        self.calls = []
+
+    def press(self, note):
+        self.calls.append(("press", note))
+
+    def release(self, note):
+        self.calls.append(("release", note))
+
+
+# A keyboard as the webcam sees it: low notes on the right, black keys at the bottom.
+PAGE = Page([(0, 0), (1, 0), (1, 1), (0, 1)], [(1000, 500), (200, 500), (200, 300), (1000, 300)])
+
+
+def play_notes(hands_at, seconds, page=PAGE):
+    synth = FakeSynth()
+    player = Player(synth)
+    for number in range(int(seconds / FRAME)):
+        time = number * FRAME
+        player.update(page, hands_at(time), 5 + time, 1)
+    return player, synth.calls
+
+
+def test_plays_the_key_under_the_finger():
+    # x 950 is on the lowest white key, and y 330 is on its near part.
+    _, calls = play_notes(lambda t: [make_hand(950, 240, tap(t, 0.3))], 1.5)
+    assert calls == [("press", 60), ("release", 60)]
+
+
+def test_stays_silent_beside_the_keyboard():
+    assert play_notes(lambda t: [make_hand(100, 240, tap(t, 0.3))], 1.5)[1] == []
+    assert play_notes(lambda t: [make_hand(950, 240, tap(t, 0.3))], 1.5, page=None)[1] == []
+
+
+def test_stop_ends_held_notes():
+    player, calls = play_notes(lambda t: [make_hand(950, 240, tap(t, 0.3, hold=9))], 1)
+    assert [key.name for key in player.held] == ["C4"]
+    player.stop()
+    assert calls[-1] == ("release", 60)
+    assert not player.held
+
+
+def test_a_key_held_by_both_hands_sounds_until_both_lift():
+    def hands_at(time):
+        return [
+            make_hand(985, 240, tap(time, 0.3, hold=0.3)),
+            make_hand(915, 240, tap(time, 0.3, hold=0.8)),
+        ]
+
+    _, calls = play_notes(hands_at, 2)
+    assert calls == [("press", 60), ("press", 60), ("release", 60)]
