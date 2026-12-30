@@ -61,16 +61,18 @@ def test_reports_a_camera_that_hangs():
         capture.allowed.release()
 
 
-def test_opens_the_settings_between_two_images():
+@pytest.mark.parametrize("works", [True, False])
+def test_opens_the_settings_while_the_camera_runs(works):
     capture = FakeCapture(frames=2)
     changes = []
-    capture.set = lambda prop, value: changes.append((prop, capture.remaining))
+    capture.set = lambda *change: changes.append(change) or works
     with Camera(capture) as camera:
-        camera.open_settings()
         capture.allowed.release()
         assert camera.next_frame().number == 1
-        capture.allowed.release(2)
+        assert camera.open_settings() == works
+        capture.allowed.release()
         assert camera.next_frame(after=1).number == 2
+        capture.allowed.release()
     assert changes == [(cv2.CAP_PROP_SETTINGS, 1)]
 
 

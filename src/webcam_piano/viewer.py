@@ -1,5 +1,6 @@
 """The window that shows the webcam image with the hand points on it."""
 
+import sys
 from collections import deque
 from collections.abc import Collection
 from time import perf_counter
@@ -435,7 +436,8 @@ def run(
             if test and key == KEY_ENTER:
                 test.skip()
             elif HAS_SETTINGS and letter_of(key) == "c":
-                camera.open_settings()
+                if not camera.open_settings():
+                    print("Windows could not open the settings of this camera.", file=sys.stderr)
             elif not window.on_key(key):
                 return
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
