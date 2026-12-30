@@ -168,11 +168,15 @@ def draw_guide(image: np.ndarray, rotated: bool = False) -> None:
     """Show how far the table should reach, because the piano needs that much room."""
     height, width = image.shape[:2]
     y = round(height * (1 - TABLE_EDGE if rotated else TABLE_EDGE))
-    cv2.line(image, (0, y), (width, y), TOUCHED_COLOR, 2, cv2.LINE_AA)
+    for color, thickness in ((BLACK_KEY_COLOR, 6), (TOUCHED_COLOR, 2)):  # readable anywhere
+        cv2.line(image, (0, y), (width, y), color, thickness, cv2.LINE_AA)
     text = f"Tilt the screen until the table fills everything {'above' if rotated else 'below'}"
     (text_width, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
     place = ((width - text_width) // 2, y + 28 if not rotated else y - 14)
-    cv2.putText(image, text, place, cv2.FONT_HERSHEY_SIMPLEX, 0.7, TOUCHED_COLOR, 2, cv2.LINE_AA)
+    for color, thickness in ((BLACK_KEY_COLOR, 6), (TOUCHED_COLOR, 2)):
+        cv2.putText(
+            image, text, place, cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, thickness, cv2.LINE_AA
+        )
 
 
 def draw_hint(image: np.ndarray, text: str, at_top: bool = False) -> None:

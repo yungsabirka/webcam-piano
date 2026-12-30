@@ -70,13 +70,15 @@ class VirtualKeyboard:
             return
         pointer = np.array([x, y])
         if self._grabbed == "all":
-            # At the edge of the picture, it can still slide along it.
-            for target in (pointer, (x, self._pointer[1]), (self._pointer[0], y)):
-                corners = _slide(self._corners, self._pointer, np.array(target))
-                if _is_usable(corners):
-                    self._corners = corners
-                    self._pointer = np.array(target)
-                    return
+            # At the edge of the picture, go as far as possible and slide along it.
+            for directions in [(1, 1), (1, 0), (0, 1)]:
+                change = (pointer - self._pointer) * directions
+                for share in (1, 0.75, 0.5, 0.25):
+                    target = self._pointer + share * change
+                    corners = _slide(self._corners, self._pointer, target)
+                    if _is_usable(corners):
+                        self._corners, self._pointer = corners, target
+                        break
             return
         corners = self._corners.copy()
         corners[self._grabbed] += pointer - self._pointer

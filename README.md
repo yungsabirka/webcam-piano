@@ -27,13 +27,13 @@ py -3.12 -m venv .venv
 
 ## Start
 
-Tilt the laptop screen forward until the webcam sees your hands on the table, then run:
+Put a lamp near the table, because the webcam gets slow in a dark room. Then run:
 
 ```powershell
 .\.venv\Scripts\webcam-piano
 ```
 
-A window shows the webcam and the points it follows on your hands. Create the piano with one hand:
+A window shows the webcam and the points it follows on your hands. Tilt the laptop screen forward until the table fills everything below the yellow line. Then create the piano with one hand:
 
 1. Touch your thumb and index finger together over the table, where one corner of the piano should be.
 2. Keep them together and move your hand to the opposite corner. The piano grows with it. If you move only sideways, the app chooses the length of the keys.
@@ -52,9 +52,10 @@ Press **R** to turn the picture around, which matches your own view of the table
 
 Press **Space** again to stop playing and change the piano:
 
-- Pinch it to move it, or pinch a corner to fit it to the angle of the table. The mouse can do the same.
+- Pinch anywhere and move your hand to move the piano. It slides on the table, so it looks smaller farther from the camera.
 - Turn the mouse wheel, or press **+** and **-**, to change its size.
-- Pinch an empty place to draw another piano instead. Press **0** to remove the piano and start again.
+- Drag a corner with the mouse to fit it to the angle of the table.
+- Press **0** to remove the piano and draw a new one.
 
 If the laptop or its screen moves, change the piano or draw it again. Press **H** to hide or show the points on your hands.
 

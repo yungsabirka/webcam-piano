@@ -60,17 +60,21 @@ def test_a_pinch_draws_the_keyboard_and_then_moves_it(rotate):
     show(window, pinching_hand(START), 10, 10)
     show(window, pinching_hand((0.4, 0.6)), 20, 3)
     show(window, pinching_hand((0.6, 0.8)), 23, 3)
-    show(window, pinching_hand(END), 26, 4)
+    show(window, pinching_hand(END), 26, 14)
     # Opening the fingers does not shift the end, and later movements do nothing.
-    show(window, pinching_hand((0.85, 0.9), is_open=True), 30, 10)
-    show(window, pinching_hand((0.3, 0.3), is_open=True), 40, 10)
+    show(window, pinching_hand((0.85, 0.9), is_open=True), 40, 5)
+    show(window, pinching_hand((0.3, 0.3), is_open=True), 45, 5)
     np.testing.assert_allclose(window.keyboard.corners(), CORNERS, atol=1e-6)
 
-    show(window, pinching_hand((0.5, 0.7)), 50, 10)
-    show(window, pinching_hand((0.55, 0.65)), 60, 5)
-    show(window, None, 65, 40)  # the hand leaves the picture
+    show(window, pinching_hand((0.5, 0.7), is_open=True), 50, 5)
+    show(window, pinching_hand((0.5, 0.7)), 55, 10)
+    show(window, pinching_hand((0.55, 0.65)), 65, 5)
+    show(window, None, 70, 40)  # the hand leaves the picture
     assert not window.keyboard.is_grabbed
-    np.testing.assert_allclose(window.keyboard.corners(), CORNERS + (0.05, -0.05), atol=1e-6)
+    place = np.array([(0.5, 0.7), (0.55, 0.65)]) * SIZE
+    before = placed_keyboard().page(*SIZE).to_keyboard(place[:1])
+    after = window.keyboard.page(*SIZE).to_keyboard(place[1:])
+    np.testing.assert_allclose(after, before, atol=1e-6)
     window.on_key(ord(" "))
     assert window.is_playing
 
@@ -87,6 +91,51 @@ def test_a_short_touch_or_a_short_gap_does_not_count():
     show(window, pinching_hand((0.6, 0.8)), 29, 2)
     show(window, pinching_hand(END), 31, 5)
     assert window.keyboard.is_grabbed
+    np.testing.assert_allclose(window.keyboard.corners(), CORNERS, atol=1e-6)
+
+
+def test_a_resting_fist_does_not_block_the_other_hand():
+    window = Window()
+    window.keyboard = placed_keyboard()
+
+    def show_both(first, count, right):
+        for number in range(first, first + count):
+            hands = [pinching_hand((0.2, 0.4)), right]
+            window.draw(np.zeros((720, 1280, 3), np.uint8), hands, [], 1 + number / 30)
+
+    show_both(0, 30, pinching_hand((0.8, 0.6), is_open=True))
+    assert not window.keyboard.is_grabbed  # the left hand was never open
+    show_both(30, 10, pinching_hand((0.8, 0.6)))
+    show_both(40, 5, pinching_hand((0.75, 0.6)))
+    assert window.keyboard.is_grabbed
+    assert (window.keyboard.corners()[:, 0] < CORNERS[:, 0] - 0.04).all()
+
+
+def test_the_other_hand_takes_over_from_one_that_is_still():
+    window = Window()
+    window.keyboard = placed_keyboard()
+
+    def show_both(first, count, *hands):
+        for number in range(first, first + count):
+            window.draw(np.zeros((720, 1280, 3), np.uint8), list(hands), [], 1 + number / 30)
+
+    left, right = (0.2, 0.4), (0.8, 0.6)
+    show_both(0, 5, pinching_hand(left, is_open=True), pinching_hand(right, is_open=True))
+    show_both(5, 30, pinching_hand(left), pinching_hand(right, is_open=True))
+    show_both(35, 10, pinching_hand(left), pinching_hand(right))
+    show_both(45, 5, pinching_hand(left), pinching_hand((0.75, 0.6)))
+    assert (window.keyboard.corners()[:, 0] < CORNERS[:, 0] - 0.04).all()
+
+
+def test_opening_the_fingers_does_not_move_the_keyboard():
+    window = Window()
+    window.keyboard = placed_keyboard()
+    show(window, pinching_hand((0.5, 0.7), is_open=True), 0, 5)
+    show(window, pinching_hand((0.5, 0.7)), 5, 30)
+    for number in range(4):  # the hand rises just before the fingers part
+        show(window, pinching_hand((0.5, 0.7 - 0.02 * number)), 35 + number, 1)
+    show(window, pinching_hand((0.5, 0.6), is_open=True), 39, 10)
+    assert not window.keyboard.is_grabbed
     np.testing.assert_allclose(window.keyboard.corners(), CORNERS, atol=1e-6)
 
 
@@ -126,8 +175,11 @@ def test_mouse_moves_the_keyboard():
     window.on_mouse(cv2.EVENT_MOUSEMOVE, 704, 464, held)
     window.on_mouse(cv2.EVENT_LBUTTONUP, 704, 464, 0)
     window.on_mouse(cv2.EVENT_MOUSEMOVE, 100, 100, 0)
-    expected = CORNERS + (0.05, -0.05)
-    np.testing.assert_allclose(window.keyboard.corners(), expected)
+    place = placed_keyboard().page(*SIZE).to_keyboard([(640, 500)])
+    # The same part of the keyboard is still under the mouse.
+    now = window.keyboard.page(*SIZE).to_keyboard([(704, 464)])
+    np.testing.assert_allclose(now, place, atol=1e-6)
+    assert np.ptp(window.keyboard.corners()[:2, 0]) < np.ptp(CORNERS[:2, 0])  # farther away
 
 
 def test_mouse_moves_one_corner_in_the_turned_picture():
@@ -143,12 +195,14 @@ def test_mouse_moves_one_corner_in_the_turned_picture():
     np.testing.assert_allclose(window.keyboard.corners()[1:], CORNERS[1:])
 
 
-def test_a_slip_beside_the_keyboard_does_not_replace_it():
+def test_moves_from_a_place_beside_it():
     keyboard = placed_keyboard()
-    keyboard.grab(0.05, 0.05)
+    keyboard.grab(0.05, 0.3)
     keyboard.drag(0.1, 0.3)
     keyboard.release()
-    np.testing.assert_allclose(keyboard.corners(), CORNERS)
+    moved = keyboard.corners() - CORNERS
+    assert (moved[:, 0] > 0.04).all()
+    np.testing.assert_allclose(moved[:, 1], 0, atol=1e-9)
 
 
 @pytest.mark.parametrize("start, end", [(START, END), (END, START), ((0.8, 0.5), (0.2, 0.9))])
@@ -176,15 +230,18 @@ def test_a_keyboard_at_the_edge_stays_in_the_picture():
     assert corners_between((0.4, 0.2), (0.5, 0.9), 16 / 9) is None
 
 
-def test_keyboard_stays_in_the_picture_and_keeps_its_shape():
+def test_keyboard_stays_in_the_picture_and_on_the_table():
     keyboard = placed_keyboard()
     keyboard.grab(0.5, 0.7)
-    keyboard.drag(5, 5)
-    shape = CORNERS
-    np.testing.assert_allclose(keyboard.corners().max(axis=0), (1, 1))
-    np.testing.assert_allclose(
-        keyboard.corners() - keyboard.corners()[0], shape - shape[0], atol=1e-9
-    )
+    for step in range(1, 11):
+        keyboard.drag(0.5 + step / 20, 0.7 + step / 20)
+    corners = keyboard.corners()
+    assert corners.min() >= 0
+    np.testing.assert_allclose(corners.max(axis=0), (1, 1), atol=0.02)
+    # Both sides still point at the vanishing point.
+    for near, far in (corners[[0, 3]], corners[[1, 2]]):
+        slopes = [(x - 0.5) / (y + 0.7) for x, y in (near, far)]
+        assert slopes[0] == pytest.approx(slopes[1])
 
 
 def test_a_corner_cannot_fold_the_keyboard():
