@@ -31,7 +31,7 @@ GRID = {
 FINGERS = ("thumb", "index", "middle", "ring", "little")
 QUIET_STEPS = ("hover", "rest")
 # How far a press may be from the tap. A quick setting may already play while the finger falls.
-EARLY, LATE = 0.5, 0.3
+EARLY, LATE = 0.35, 0.3
 
 
 def load(folder: Path) -> tuple[list[tuple[float, list[np.ndarray], str]], dict]:

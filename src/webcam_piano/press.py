@@ -29,7 +29,7 @@ class PressSettings:
     fall: float = 0.19  # the shortest fall that counts as a press
     longest_fall: float = 1.0  # a longer one is a whole arm that moves
     speed: float = 1.2  # the lowest top speed of that fall, per second
-    stop: float = 0.5  # the fall ends when the speed drops to this share of the top speed
+    stop: float = 0.7  # the fall ends when the speed drops to this share of the top speed
     lift: float = 0.1  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
     slow_lift: float = 0.25  # how far it rises before the note ends, however long this takes
