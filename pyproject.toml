@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "webcam-piano"
+version = "0.1.0"
+description = "Play a printed piano keyboard on a table, tracked by a laptop webcam"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+# tinysoundfont has no ready-made Windows package for Python 3.13 or later.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mediapipe~=1.5",
+    "numpy>=2",
+    # MediaPipe needs this OpenCV package. Installing opencv-python next to it
+    # breaks cv2, because both write to the same folder.
+    "opencv-contrib-python",
+    "tinysoundfont~=0.3.7",
+]
+
+[project.scripts]
+webcam-piano = "webcam_piano.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.17"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
