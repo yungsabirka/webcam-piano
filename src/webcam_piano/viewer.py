@@ -35,6 +35,8 @@ TABLE_EDGE = 0.42  # where the far edge of the table should be, as a share of th
 SLOW_CAMERA = "Too dark: turn on a lamp"
 SLOW_FRAME_RATE = 20
 PANEL_WIDTH = 400
+# The letters on the same keys of a Russian or Ukrainian keyboard.
+LATIN = dict(zip("йкрс", "qrhc", strict=True))
 KEY_ESCAPE = 27
 KEY_ENTER = 13
 
@@ -58,6 +60,12 @@ class FrameRate:
 def is_camera_slow(frame_rate: float, tracking_ms: float) -> bool:
     """Whether the camera, and not the computer, is the reason for few images per second."""
     return 0 < frame_rate < SLOW_FRAME_RATE and tracking_ms < 700 / SLOW_FRAME_RATE
+
+
+def letter_of(key: int) -> str:
+    """The Latin letter on a key, in lower case, also while another layout is active."""
+    letter = bytes([key]).decode("cp1251", "ignore").lower()
+    return LATIN.get(letter, letter)
 
 
 def draw_hand(image: np.ndarray, points: np.ndarray) -> None:
@@ -341,14 +349,15 @@ class Window:
 
     def on_key(self, key: int) -> bool:
         """Return whether to go on."""
-        if key in (ord("q"), ord("Q"), KEY_ESCAPE):
+        letter = letter_of(key)
+        if letter == "q" or key == KEY_ESCAPE:
             return False
-        if key in (ord("r"), ord("R")):
+        if letter == "r":
             self.rotate = not self.rotate
             self.player.stop()
             if self.finder:
                 self.finder.reset()
-        elif key in (ord("h"), ord("H")):
+        elif letter == "h":
             self.show_points = not self.show_points
         elif self.keyboard:
             if key in (ord(" "), KEY_ENTER):
@@ -425,7 +434,7 @@ def run(
             key = cv2.waitKey(1) & 0xFF
             if test and key == KEY_ENTER:
                 test.skip()
-            elif HAS_SETTINGS and key in (ord("c"), ord("C")):
+            elif HAS_SETTINGS and letter_of(key) == "c":
                 camera.open_settings()
             elif not window.on_key(key):
                 return
