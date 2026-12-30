@@ -22,13 +22,14 @@ from webcam_piano.press import PressDetector, PressSettings
 from webcam_piano.tracker import FINGERTIPS
 
 GRID = {
-    "fall": (0.13, 0.16, 0.19),
-    "fall_time": (0.25, 0.35, 0.5),
-    "speed": (0.8, 1.0, 1.2),
+    "fall": (0.15, 0.19),
+    "longest_fall": (1.0, 1.4),
+    "tap_time": (0.2, 0.35, 0.6),
+    "speed": (1.0, 1.2),
     "stop": (0.5, 0.7),
-    "steep": (0.7, 1.0),
+    "steep": (0.7, 1.0, 1.4),
     "index_bonus": (0.0, 0.1),
-    "apart": (0.1, 0.2, 0.3),
+    "apart": (0.2, 0.3),
 }
 FINGERS = ("thumb", "index", "middle", "ring", "little")
 QUIET_STEPS = ("hover", "rest")

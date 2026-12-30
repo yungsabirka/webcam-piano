@@ -38,7 +38,7 @@ class Player:
                 self._next[finger] = now  # it counts if the next image shows the same
             else:
                 self._let_go(finger)
-                if finger.can_slide:
+                if finger.is_sliding:
                     self._play(finger, now)
 
     def _key_under(self, finger: Finger, page: Page, held: Key | None = None) -> Key | None:
