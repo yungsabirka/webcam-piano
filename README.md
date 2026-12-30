@@ -81,7 +81,7 @@ If the laptop or its screen moves, change the piano or draw it again. Press **H*
 .\.venv\Scripts\webcam-piano --record-test
 ```
 
-Create the piano and press **Space**. The window then tells you what to do, step by step, for about a minute and a half. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
+Create the piano and press **Space**. The window then tells you what to do, step by step, for almost two minutes. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
 
 The test is saved in a new folder in `recordings`: a video of the window and one of the plain camera picture, both without sound, and a file with the points on your hands and the notes that played. The videos show whatever the camera sees, so look at them before you share them. Nothing is uploaded.
 

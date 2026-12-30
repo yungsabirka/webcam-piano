@@ -29,10 +29,8 @@ class Player:
             self._slide(page)
 
     def _slide(self, page: Page) -> None:
-        """Let an index finger that is down play the next key when it moves there."""
+        """End the note of a finger that has left its key. An index finger then plays the next."""
         for finger, key in list(self._held.items()):
-            if not finger.can_slide:
-                continue
             now = self._key_under(finger, page, key)
             if now == key or now is None:
                 self._next.pop(finger, None)
@@ -40,7 +38,8 @@ class Player:
                 self._next[finger] = now  # it counts if the next image shows the same
             else:
                 self._let_go(finger)
-                self._play(finger, now)
+                if finger.can_slide:
+                    self._play(finger, now)
 
     def _key_under(self, finger: Finger, page: Page, held: Key | None = None) -> Key | None:
         x, y = page.to_keyboard([finger.tip])[0].tolist()

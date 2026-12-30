@@ -32,7 +32,7 @@ class PressSettings:
     jump: float = 0.8  # a longer way between two images is a mistake of the tracking
     alone: float = 0.12  # seconds after a press in which no other finger of that hand plays
     index_bonus: float = 0.1  # added to the index finger's fall when fingers are compared
-    apart: float = 0.15  # how much farther than the rest another finger has to fall
+    apart: float = 0.3  # how much farther than the rest another finger has to fall
     settle: float = 0.5  # seconds that a new hand has to be seen before it can play
     lost: float = 0.25  # seconds until a hand that is not seen any more lets go
 

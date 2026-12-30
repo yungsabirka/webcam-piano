@@ -194,8 +194,8 @@ def pressed_fingers(hands_at, seconds):
 @pytest.mark.parametrize("number", range(5))
 def test_every_finger_can_play(number):
     def hands_at(time):
-        heights = [20.0] * 5
-        heights[number] = tap(time, 0.7)
+        heights = [40.0] * 5
+        heights[number] = tap(time, 0.7, height=40)
         return [spread_hand(200, heights)]
 
     assert pressed_fingers(hands_at, 1.5) == [number]
@@ -255,7 +255,7 @@ def test_the_index_finger_plays_when_the_middle_one_falls_just_a_little_farther(
 def test_a_resting_middle_finger_does_not_slide():
     def hands_at(time):
         x = 950 - np.clip(time - 1, 0, 1) * 200
-        heights = [20, 20, tap(time, 0.7, hold=2), 20, 20]
+        heights = [40, 40, tap(time, 0.7, height=40, hold=2), 40, 40]
         return [spread_hand(240, heights, palm_x=x)]
 
     _, calls = play_notes(hands_at, 3.5)

@@ -16,7 +16,8 @@ STEPS = (
     Step("hover", "Hold your hands above the piano. Do not touch it", 8),
     Step("tap one key", "Tap one white key 10 times, slowly, with one index finger", 20),
     Step("tap all keys", "Tap each white key once, from one side to the other", 20),
-    Step("tap with both", "Tap 10 times, left and right index finger in turn", 20),
+    Step("tap each finger", "Tap with each finger in turn, from the thumb to the little one", 20),
+    Step("slide", "Press one key and slide your index finger along the others", 12),
     Step("rest", "Rest your fingers on the piano without playing", 8),
 )
 CREATE = "create the piano"
