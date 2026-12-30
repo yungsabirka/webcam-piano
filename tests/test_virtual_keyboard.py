@@ -106,13 +106,15 @@ def test_a_hand_that_is_lost_for_a_moment_does_not_matter():
 @pytest.mark.parametrize("ends", [ENDS, ENDS[::-1]], ids=["rightward", "leftward"])
 def test_one_finger_shows_both_ends(ends, rotate):
     window = Window(rotate)
-    show(window, ends[:1], 0, 20, noise=2)
-    show(window, [], 20, 30)  # the hand may leave the picture on its way
+    show(window, ends[:1], 0, 27, noise=2)
+    show(window, [], 27, 30)  # the hand may leave the picture on its way
     (x, y), (end, _) = ends
-    for number in range(50, 60):
-        show(window, [(x + (end - x) * (number - 50) / 10, y)], number, 1)
+    for number in range(60, 70):
+        show(window, [(x + (end - x) * (number - 60) / 10, y)], number, 1)
+    # A hand that rests for a second does not place it yet.
+    show(window, ends[1:], 70, 20, noise=2)
     assert not window.keyboard.is_placed
-    show(window, ends[1:], 60, 18, noise=2)
+    show(window, ends[1:], 90, 8, noise=2)
     assert window.keyboard.is_placed
     fingers = window.keyboard.page(*SIZE).to_keyboard(np.array(ENDS) * SIZE)
     np.testing.assert_allclose(fingers, [(1, FINGERS_AT), (0, FINGERS_AT)], atol=0.01)
@@ -120,13 +122,13 @@ def test_one_finger_shows_both_ends(ends, rotate):
 
 def test_one_finger_has_to_reach_the_other_end():
     placer = placing.FingerPlacer()
-    places = [(0.25, 0.5)] * 20 + [(0.4, 0.5)] * 40
+    places = [(0.25, 0.5)] * 30 + [(0.4, 0.5)] * 40
     for number, place in enumerate(places):
         assert not placer.update([pointing_hand(place)], SIZE, number / 15)
     assert placer.hint == placing.OTHER_END
     assert placer.corners is None
     # Without a hand for a while, the first end is forgotten.
-    for number in range(60, 140):
+    for number in range(70, 150):
         placer.update([], SIZE, number / 15)
     assert placer.first_end is None
     assert placer.hint == placing.START
@@ -134,18 +136,18 @@ def test_one_finger_has_to_reach_the_other_end():
 
 def test_the_first_end_moves_to_where_the_finger_lies_still_again():
     window = Window()
-    show(window, [(0.4, 0.6)], 0, 20)
-    show(window, ENDS[:1], 20, 20)
+    show(window, [(0.4, 0.6)], 0, 30)
+    show(window, ENDS[:1], 30, 30)
     assert not window.keyboard.is_placed
-    show(window, ENDS[1:], 40, 18)
+    show(window, ENDS[1:], 60, 28)
     fingers = window.keyboard.page(*SIZE).to_keyboard(np.array(ENDS) * SIZE)
     np.testing.assert_allclose(fingers[:, 0], (1, 0), atol=0.01)
 
 
 def test_two_fingers_count_more_than_an_end_shown_before():
     window = Window()
-    show(window, [(0.5, 0.6)], 0, 20)
-    show(window, ENDS, 20, 18)
+    show(window, [(0.5, 0.6)], 0, 30)
+    show(window, ENDS, 30, 25)
     fingers = window.keyboard.page(*SIZE).to_keyboard(np.array(ENDS) * SIZE)
     np.testing.assert_allclose(fingers[:, 0], (1, 0), atol=0.01)
 
@@ -153,8 +155,8 @@ def test_two_fingers_count_more_than_an_end_shown_before():
 def test_a_hand_that_is_not_on_the_table_does_not_matter():
     window = Window()
     lap = (0.5, 0.1)
-    show(window, [ENDS[0], lap], 0, 20)
-    show(window, [ENDS[1], lap], 20, 30)
+    show(window, [ENDS[0], lap], 0, 30)
+    show(window, [ENDS[1], lap], 30, 40)
     assert window.keyboard.is_placed
 
 
