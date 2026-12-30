@@ -363,11 +363,13 @@ def run(
     synth=None,
     test: GuidedTest | None = None,
     video: VideoSaver | None = None,
+    clean_video: VideoSaver | None = None,
 ) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
     window = Window(rotate, use_paper, synth)
     number = 0
+    key = 0xFF  # the last one pressed, where 0xFF means none
     cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
     cv2.setMouseCallback(WINDOW, window.on_mouse)
     try:
@@ -404,9 +406,12 @@ def run(
                 details = {"playing": [key.name for key in KEYS if key in window.player.held]}
                 if test:
                     details |= {"step": test.step, "running": test.is_running}
+                details["key"] = key
                 recorder.add(frame.time, as_camera_sees, size, corners, **details)
             if video:
                 video.add(image, frame.time)
+            if clean_video:
+                clean_video.add(frame.image, frame.time)
             cv2.imshow(WINDOW, image)
             key = cv2.waitKey(1) & 0xFF
             if test and key == KEY_ENTER:

@@ -6,6 +6,7 @@ import pytest
 from webcam_piano.calibration import Page
 from webcam_piano.player import Player
 from webcam_piano.press import PressDetector
+from webcam_piano.tracker import FINGERTIPS
 
 FRAME = 1 / 30
 PALM = 120  # pixels, about 7 cm
@@ -143,17 +144,17 @@ def play_notes(hands_at, seconds, page=PAGE):
 
 def test_plays_the_key_under_the_finger():
     # x 950 is on the lowest white key, and y 330 is on its near part.
-    _, calls = play_notes(lambda t: [make_hand(950, 240, tap(t, 0.3))], 1.5)
+    _, calls = play_notes(lambda t: [make_hand(950, 240, tap(t, 0.7))], 2)
     assert calls == [("press", 60), ("release", 60)]
 
 
 def test_stays_silent_beside_the_keyboard():
-    assert play_notes(lambda t: [make_hand(100, 240, tap(t, 0.3))], 1.5)[1] == []
-    assert play_notes(lambda t: [make_hand(950, 240, tap(t, 0.3))], 1.5, page=None)[1] == []
+    assert play_notes(lambda t: [make_hand(100, 240, tap(t, 0.7))], 2)[1] == []
+    assert play_notes(lambda t: [make_hand(950, 240, tap(t, 0.7))], 2, page=None)[1] == []
 
 
 def test_stop_ends_held_notes():
-    player, calls = play_notes(lambda t: [make_hand(950, 240, tap(t, 0.3, hold=9))], 1)
+    player, calls = play_notes(lambda t: [make_hand(950, 240, tap(t, 0.7, hold=9))], 1.5)
     assert [key.name for key in player.held] == ["C4"]
     player.stop()
     assert calls[-1] == ("release", 60)
@@ -163,9 +164,80 @@ def test_stop_ends_held_notes():
 def test_a_key_held_by_both_hands_sounds_until_both_lift():
     def hands_at(time):
         return [
-            make_hand(985, 240, tap(time, 0.3, hold=0.3)),
-            make_hand(915, 240, tap(time, 0.3, hold=0.8)),
+            make_hand(985, 240, tap(time, 0.7, hold=0.3)),
+            make_hand(915, 240, tap(time, 0.7, hold=0.8)),
         ]
 
     _, calls = play_notes(hands_at, 2)
     assert calls == [("press", 60), ("press", 60), ("release", 60)]
+
+
+def spread_hand(palm_y, heights, palm_x=400, tips=(0.5, 0.2, 0.0, -0.2, -0.5)):
+    """A hand with the fingertips beside each other, at these heights in mm."""
+    hand = np.tile([float(palm_x), float(palm_y)], (21, 1))
+    hand[5], hand[17] = (palm_x + PALM / 2, palm_y), (palm_x - PALM / 2, palm_y)
+    for point, x, height in zip(FINGERTIPS, tips, heights, strict=True):
+        hand[point] = (palm_x + 2 * x * PALM, palm_y + 90 - height * PIXELS_PER_MM)
+    return hand
+
+
+def pressed_fingers(hands_at, seconds):
+    detector = PressDetector()
+    fingers = []
+    for number in range(int(seconds / FRAME)):
+        for event in detector.update(hands_at(number * FRAME), 5 + number * FRAME):
+            if event.kind == "press":
+                fingers.append(detector._hands[0].fingers.index(event.finger))
+    return fingers
+
+
+@pytest.mark.parametrize("number", range(5))
+def test_every_finger_can_play(number):
+    def hands_at(time):
+        heights = [20.0] * 5
+        heights[number] = tap(time, 0.7)
+        return [spread_hand(200, heights)]
+
+    assert pressed_fingers(hands_at, 1.5) == [number]
+
+
+def test_only_the_leading_finger_plays_when_the_whole_hand_falls():
+    def hands_at(time):
+        height = tap(time, 0.7, fall=0.2)
+        # The index finger stretches a little while the hand comes down.
+        heights = [20, 10 + height / 2, 20, 20, 20]
+        return [spread_hand(200 + 3 * (20 - height), heights)]
+
+    assert pressed_fingers(hands_at, 1.5) == [1]
+
+
+def test_a_jump_of_the_tracking_does_not_play():
+    def hands_at(time):
+        return [make_hand(400, 300 + (110 if time > 0.8 else 0), 20)]
+
+    assert play(hands_at, 1.5, noise=0) == []
+
+
+def test_sliding_plays_the_next_keys():
+    def hands_at(time):
+        x = 950 - np.clip(time - 1, 0, 1) * 200  # two keys further
+        return [make_hand(x, 240, tap(time, 0.7, hold=2))]
+
+    _, calls = play_notes(hands_at, 3.5)
+    assert calls == [
+        ("press", 60),
+        ("release", 60),
+        ("press", 62),
+        ("release", 62),
+        ("press", 64),
+        ("release", 64),
+    ]
+
+
+def test_a_finger_that_trembles_at_an_edge_keeps_its_key():
+    def hands_at(time):
+        x = 902 + (5 if int(time / FRAME / 3) % 2 else -5)  # the edge is at 900
+        return [make_hand(x, 240, tap(time, 0.7, hold=2))]
+
+    _, calls = play_notes(hands_at, 3.5)
+    assert len(calls) == 2

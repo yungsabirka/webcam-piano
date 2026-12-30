@@ -226,22 +226,26 @@ def show_camera(
             device = choose_device(model)
         print(f"Hand tracking runs on the {device.upper()}.")
         speaker = open_speaker()
-        test = video = None
+        test = video = clean_video = None
         if record_test:
             folder = Path("recordings", datetime.now().strftime("%Y-%m-%d_%H-%M-%S")).resolve()
             folder.mkdir(parents=True)
             record_to = folder / "hands.jsonl"
             test, video = GuidedTest(), VideoSaver(folder / "video.mp4")
+            clean_video = VideoSaver(folder / "camera.mp4")
         recorder = Recorder(Path(record_to)) if record_to else None
         with (
             speaker or nullcontext(),
             recorder or nullcontext(),
             video or nullcontext(),
+            clean_video or nullcontext(),
             Camera(open_capture(index)) as camera,
             HandTracker(model, device) as tracker,
         ):
             synth = speaker.synth if speaker else None
-            viewer.run(camera, tracker, rotate, use_paper, recorder, synth, test, video)
+            viewer.run(
+                camera, tracker, rotate, use_paper, recorder, synth, test, video, clean_video
+            )
         if video and video.failed:
             print("The video could not be saved, only the points on the hands.", file=sys.stderr)
         if test:

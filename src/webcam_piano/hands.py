@@ -19,6 +19,15 @@ def palm_width(hand: np.ndarray) -> float:
     return max(float(across), 0.75 * float(along), 1.0)
 
 
+def drop_duplicates(hands: list[np.ndarray]) -> list[np.ndarray]:
+    """MediaPipe sometimes finds the same hand twice. Keep the first one."""
+    kept = []
+    for hand in hands:
+        if all(np.linalg.norm(hand[9] - other[9]) > 0.6 * palm_width(other) for other in kept):
+            kept.append(hand)
+    return kept
+
+
 def hand_mask(shape: tuple[int, int], hands: list[np.ndarray], down: int = 1) -> np.ndarray:
     """Return 255 where hands and forearms are, with 0 elsewhere.
 

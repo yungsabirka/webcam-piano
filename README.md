@@ -2,7 +2,7 @@
 
 Play a virtual piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. You can play one octave with both index fingers. A hand that drops quickly looks like a tap to the webcam, so some notes may still play by mistake.
+The project is at an early stage. You can play one octave with all ten fingers, one note at a time with each hand. A hand that drops quickly looks like a tap to the webcam, so some notes may still play by mistake.
 
 ## Install on Windows
 
@@ -40,7 +40,7 @@ A window shows the webcam and the points it follows on your hands. Tilt the lapt
 3. Open your fingers. The piano stays there.
 4. Press **Space** to start playing.
 
-Tap the table with an index finger to play. The key under the finger is yellow, and it turns green until you lift the finger. The piano stays fixed while you play.
+Tap the table with any finger to play. When the whole hand comes down, only the finger that falls the most plays. The key turns green until you lift the finger. Keep the finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
 
 The first start downloads the hand tracking model (8 MB, from Google). The video stays on your computer.
 
@@ -83,7 +83,7 @@ If the laptop or its screen moves, change the piano or draw it again. Press **H*
 
 Create the piano and press **Space**. The window then tells you what to do, step by step, for about a minute and a half. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
 
-The test is saved in a new folder in `recordings`: a video of the window without sound, and a file with the points on your hands and the notes that played. The video shows whatever the camera sees, so look at it before you share it. Nothing is uploaded.
+The test is saved in a new folder in `recordings`: a video of the window and one of the plain camera picture, both without sound, and a file with the points on your hands and the notes that played. The videos show whatever the camera sees, so look at them before you share them. Nothing is uploaded.
 
 ### Try the piano sound
 

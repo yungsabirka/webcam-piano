@@ -13,17 +13,18 @@ from pathlib import Path
 
 import numpy as np
 
+from webcam_piano.hands import drop_duplicates
 from webcam_piano.press import PressDetector, PressSettings
+from webcam_piano.tracker import FINGERTIPS
 
 GRID = {
     "fall": (0.15, 0.19, 0.23),
     "speed": (0.8, 1.0, 1.2, 1.6),
     "stop": (0.4, 0.5, 0.6),
     "lift": (0.1, 0.14, 0.18),
-    "knuckle": (0.0, 0.3),
-    "longest_fall": (0.8, 1.0, 5.0),
-    "settle": (0.0, 0.3, 0.5),
-    "steep": (1.0,),
+    "jump": (0.5, 0.8, 9.0),
+    "alone": (0.12, 0.25),
+    "steep": (1.0, 1.4),
 }
 QUIET_STEPS = ("hover", "rest")
 EARLY, LATE = 0.25, 0.25  # how far a press may be from the tap
@@ -36,34 +37,41 @@ def load(path: Path) -> list[tuple[float, list[np.ndarray], str]]:
         next(file)
         for line in map(json.loads, file):
             step, running = line.get("step", step), line.get("running", running)
-            hands = [np.array(hand) for hand in line["hands"]]
+            hands = drop_duplicates([np.array(hand) for hand in line["hands"]])
             frames.append((line["time"], hands, step if running else ""))
     return frames
 
 
-def presses(frames, settings: PressSettings) -> list[tuple[float, str]]:
+def presses(frames, settings: PressSettings) -> list[tuple[float, str, int]]:
     detector = PressDetector(settings)
-    return [
-        (time, step)
-        for time, hands, step in frames
-        for event in detector.update(hands, time)
-        if event.kind == "press"
-    ]
+    found = []
+    for time, hands, step in frames:
+        for event in detector.update(hands, time):
+            if event.kind == "press":
+                # Which finger it was, from 0 (thumb) to 4 (little finger).
+                fingers = [
+                    number
+                    for hand in hands
+                    for number, tip in enumerate(FINGERTIPS)
+                    if np.array_equal(hand[tip], event.finger.tip)
+                ]
+                found.append((time, step, fingers[0]))
+    return found
 
 
-def score(found: list[tuple[float, str]], taps: dict[str, list[float]]) -> dict:
-    result = {"hits": 0, "extra": 0, "quiet": 0, "delays": []}
+def score(found: list[tuple[float, str, int]], taps: dict[str, list[float]]) -> dict:
+    result = {"hits": 0, "extra": 0, "quiet": 0, "index": 0, "delays": []}
     for step, times in taps.items():
-        left = [time for time, name in found if name == step]
+        left = {time: finger for time, name, finger in found if name == step}
         for tap in times:
             near = [time for time in left if -EARLY <= time - tap <= LATE]
             if near:
                 best = min(near, key=lambda time: abs(time - tap))
-                left.remove(best)
+                result["index"] += left.pop(best) == 1
                 result["hits"] += 1
                 result["delays"].append(best - tap)
         result["extra"] += len(left)
-    result["quiet"] = sum(step in QUIET_STEPS for _, step in found)
+    result["quiet"] = sum(step in QUIET_STEPS for _, step, _ in found)
     return result
 
 
@@ -85,12 +93,14 @@ def main() -> None:
     results.sort(key=lambda item: item[0]["extra"] + 2 * item[0]["quiet"] - item[0]["hits"])
 
     print(f"{total} taps. Extra: other presses in those steps. Quiet: presses in {QUIET_STEPS}.")
-    print("hits extra quiet delay_ms  " + " ".join(GRID))
+    print("Index: hits by an index finger.")
+    print("hits index extra quiet delay_ms  " + " ".join(GRID))
     rows = [(score(presses(frames, current), taps), [getattr(current, n) for n in GRID])]
     for result, values in rows + results[: args.top]:
         delay = 1000 * np.median(result["delays"]) if result["delays"] else float("nan")
         print(
-            f"{result['hits']:4} {result['extra']:5} {result['quiet']:5} {delay:8.0f}  "
+            f"{result['hits']:4} {result['index']:5} {result['extra']:5} {result['quiet']:5} "
+            f"{delay:8.0f}  "
             + " ".join(f"{value:{len(name)}}" for name, value in zip(GRID, values, strict=True))
         )
 

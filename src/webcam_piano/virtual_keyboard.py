@@ -11,7 +11,9 @@ KEYBOARD_CORNERS = [(0, 0), (1, 0), (1, 1), (0, 1)]
 # picture. The height is a guess that fits a laptop screen tilted toward the table.
 VANISHING_POINT = (0.5, -0.7)
 SHORTEST = 0.35  # the least length of the keys, as a share of the keyboard's width
-NARROWEST = 0.2  # as a share of the picture's width
+# As shares of the picture's width.
+NARROWEST = 0.3
+SLIP = 0.05  # a shorter movement does not start a piano
 HIGHEST = 0.55  # the near edge cannot go up farther, because the player sits there
 GRIP = 0.03  # how close to a corner the mouse grabs it, as a share of the picture's width
 SMALLEST_AREA = 0.01  # as a share of the picture
@@ -67,7 +69,8 @@ class VirtualKeyboard:
             return
         if self._grabbed == "new":
             corners = corners_between(self._start, (x, y), aspect)
-            self._corners = corners if corners is not None and _is_usable(corners) else None
+            if corners is not None and _is_usable(corners):
+                self._corners = corners
             return
         pointer = np.array([x, y])
         if self._grabbed == "all":
@@ -101,22 +104,26 @@ class VirtualKeyboard:
 
 
 def corners_between(start, end, aspect: float) -> np.ndarray | None:
-    """Return the keyboard with `start` and `end` in opposite corners, or None if it is too small.
+    """Return the keyboard with `start` and `end` in opposite corners, or None if both are close.
 
     It is a rectangle on the table, so its far end looks narrower in the picture. A movement that
     goes only sideways gives the width, and the keys then reach from there toward the camera.
     """
     (x1, y1), (x2, y2) = np.clip([start, end], 0, 1).tolist()
     center, horizon = VANISHING_POINT
-    if abs(x2 - x1) < NARROWEST:
+    if abs(x2 - x1) < SLIP:
         return None
+    if abs(x2 - x1) < NARROWEST:
+        x2 = x1 + (NARROWEST if x2 > x1 else -NARROWEST)
+        if not 0 <= x2 <= 1:  # there is only room on the other side
+            x2 = 2 * x1 - x2
     top, bottom = min(y1, y2), max(y1, y2)
     length = SHORTEST * abs(x2 - x1) * aspect
     if bottom - top < length:
         bottom = min(top + length, 1)
         top = max(bottom - length, 0)
     # Each side is a line through the vanishing point. Keep its lower end in the picture.
-    limit = min(center, 1 - center) / (bottom - horizon)
+    limit = (min(center, 1 - center) - 0.01) / (bottom - horizon)
     slopes = [(x1 - center) / (y1 - horizon), (x2 - center) / (y2 - horizon)]
     left, right = np.clip(sorted(slopes), -limit, limit).tolist()
     return np.array(

@@ -1,9 +1,9 @@
-"""Turns finger presses on the keyboard into notes."""
+"""Turns finger presses and slides on the keyboard into notes."""
 
 import numpy as np
 
 from webcam_piano.calibration import Page
-from webcam_piano.keyboard import Key, key_at
+from webcam_piano.keyboard import Key, key_near
 from webcam_piano.press import Finger, PressDetector
 
 
@@ -13,6 +13,7 @@ class Player:
         self._synth = synth
         self._detector = PressDetector()
         self._held: dict[Finger, Key] = {}
+        self._next: dict[Finger, Key] = {}  # keys that fingers have just reached
 
     @property
     def held(self) -> set[Key]:
@@ -22,12 +23,31 @@ class Player:
         for event in self._detector.update(hands, time, down):
             if event.kind == "lift":
                 self._let_go(event.finger)
-            elif page is not None:
-                x, y = page.to_keyboard([event.fingertip])[0].tolist()
-                if key := key_at(x, y):
-                    self._held[event.finger] = key
-                    if self._synth:
-                        self._synth.press(key.note)
+            elif page is not None and (key := self._key_under(event.finger, page)):
+                self._play(event.finger, key)
+        if page is not None:
+            self._slide(page)
+
+    def _slide(self, page: Page) -> None:
+        """Let a finger that is down play the next key when it moves there."""
+        for finger, key in list(self._held.items()):
+            now = self._key_under(finger, page, key)
+            if now == key or now is None:
+                self._next.pop(finger, None)
+            elif self._next.get(finger) != now:
+                self._next[finger] = now  # it counts if the next image shows the same
+            else:
+                self._let_go(finger)
+                self._play(finger, now)
+
+    def _key_under(self, finger: Finger, page: Page, held: Key | None = None) -> Key | None:
+        x, y = page.to_keyboard([finger.tip])[0].tolist()
+        return key_near(x, y, held)
+
+    def _play(self, finger: Finger, key: Key) -> None:
+        self._held[finger] = key
+        if self._synth:
+            self._synth.press(key.note)
 
     def stop(self) -> None:
         """End all notes and forget the hands."""
@@ -37,6 +57,7 @@ class Player:
 
     def _let_go(self, finger: Finger) -> None:
         key = self._held.pop(finger, None)
+        self._next.pop(finger, None)
         # The other hand may still hold the same key.
         if key and key not in self._held.values() and self._synth:
             self._synth.release(key.note)

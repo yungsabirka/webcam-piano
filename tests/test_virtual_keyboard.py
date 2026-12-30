@@ -229,7 +229,7 @@ def test_a_sideways_movement_still_gives_long_keys(y):
 def test_a_keyboard_at_the_edge_stays_in_the_picture():
     corners = corners_between((0, 0), (1, 1), 16 / 9)
     assert corners.min() >= -1e-9 and corners.max() <= 1 + 1e-9
-    assert corners_between((0.4, 0.2), (0.5, 0.9), 16 / 9) is None
+    assert corners_between((0.4, 0.2), (0.43, 0.9), 16 / 9) is None
 
 
 def test_keyboard_stays_in_the_picture_and_on_the_table():
@@ -273,6 +273,15 @@ def test_a_keyboard_drawn_high_up_can_be_moved():
     for step in range(1, 31):
         keyboard.drag(0.7, 0.3 + step / 60)
     assert keyboard.corners()[:, 1].max() > 0.7
+
+
+def test_a_new_keyboard_does_not_vanish_when_the_hand_comes_back():
+    keyboard = VirtualKeyboard()
+    keyboard.grab(0.9, 0.5)
+    for x in (0.8, 0.7, 0.8, 0.88, 0.9, 0.95):
+        keyboard.drag(x, 0.6)
+        assert keyboard.is_placed
+        assert np.ptp(keyboard.corners()[:, 0]) >= 0.27
 
 
 def test_a_corner_cannot_fold_the_keyboard():
@@ -346,7 +355,7 @@ def test_a_tap_plays_the_key_and_turns_it_green(rotate):
     side = -1 if rotate else 1  # which way a falling finger moves in the picture
     landed[5] = landed[8] - (0, side * 90)
     landed[17] = landed[5] + (120, 0)
-    heights = [24] * 10 + [18, 8, 0] + [0] * 10
+    heights = [24] * 20 + [18, 8, 0] + [0] * 10
     Synth.notes.clear()
     for number, height in enumerate(heights):
         hand = landed.copy()

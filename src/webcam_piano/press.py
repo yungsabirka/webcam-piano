@@ -1,8 +1,9 @@
-"""Decides from the movement of the index fingers when they press and lift.
+"""Decides from the movement of the fingertips when they press and lift.
 
 One camera cannot measure how far a finger is above the table. But the webcam looks down at the
 hands, so a falling fingertip moves down in its picture. A press is a quick fall that suddenly
-stops. Many people move the whole hand when they tap, so the knuckle may fall as well.
+stops. Many people move the whole hand when they tap, so all fingertips fall
+together. Then only the one that falls the most plays, which is the one that points down.
 """
 
 from dataclasses import dataclass
@@ -10,9 +11,9 @@ from math import pi
 
 import numpy as np
 
-from webcam_piano.tracker import INDEX_FINGERTIP
+from webcam_piano.tracker import FINGERTIPS
 
-INDEX_KNUCKLE, LITTLE_KNUCKLE = 5, 17
+INDEX_KNUCKLE, MIDDLE_KNUCKLE, LITTLE_KNUCKLE = 5, 9, 17
 
 
 @dataclass(frozen=True)
@@ -25,8 +26,9 @@ class PressSettings:
     speed: float = 1.2  # the lowest top speed of that fall, per second
     stop: float = 0.5  # the fall ends when the speed drops to this share of the top speed
     lift: float = 0.14  # how far the finger rises before the note ends
-    knuckle: float = 0.0  # how much of the knuckle's own movement to leave out, from 0 to 1
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
+    jump: float = 0.8  # a longer way between two images is a mistake of the tracking
+    alone: float = 0.12  # seconds after a press in which no other finger of that hand plays
     settle: float = 0.5  # seconds that a new hand has to be seen before it can play
     lost: float = 0.25  # seconds until a hand that is not seen any more lets go
 
@@ -60,72 +62,67 @@ def _weight(cutoff: float, step: float) -> float:
 
 
 class Finger:
-    """The index finger of one hand."""
+    """One fingertip. Its places and distances are in palm widths, unless they say otherwise."""
 
-    def __init__(self, settings: PressSettings):
+    def __init__(self, settings: PressSettings, tip: np.ndarray):
         self._settings = settings
         self._height = OneEuroFilter()  # grows as the fingertip falls
-        self._first_seen = 0.0
         self._fallen = 0.0
-        self._width = 0.0
-        self._points = np.zeros((2, 2))
         self._start = 0.0  # where the current fall began
-        self._start_x = 0.0
+        self._sideways = 0.0  # since then
         self._top_speed = 0.0
+        self._jumped = False
         self._lowest = 0.0  # the lowest place since the press
+        self.tip = tip  # in pixels
         self.is_down = False
-        self.palm = np.zeros(2)
-        self.seen = 0.0
 
-    def update(self, hand: np.ndarray, time: float, down: int) -> str | None:
-        """Return "press", "lift" or None."""
-        first = self.seen == 0.0
-        self.palm = hand[INDEX_KNUCKLE]
-        self.seen = time
-        width = max(float(np.linalg.norm(hand[INDEX_KNUCKLE] - hand[LITTLE_KNUCKLE])), 1.0)
-        points = hand[[INDEX_FINGERTIP, INDEX_KNUCKLE]]
-        if first:
-            self._first_seen = time
-            self._width, self._points = width, points
+    @property
+    def fall(self) -> float:
+        return self._height.value - self._start
+
+    def update(self, tip: np.ndarray, width: float, time: float, down: int) -> str | None:
+        """Return "tap" when a fall stops, "lift" when a finger that is down rises, or None."""
         # Add up the movements, so that a trembling palm width does not look like one.
-        self._width += 0.2 * (width - self._width)
-        fingertip, knuckle = (points - self._points)[:, 1] * down / self._width
-        self._fallen += float(fingertip - self._settings.knuckle * knuckle)
-        self._points = points
+        step = (tip - self.tip) / width
+        self.tip = tip
+        self._fallen += float(step[1]) * down
+        self._sideways += float(step[0])
+        self._jumped |= float(np.linalg.norm(step)) > self._settings.jump
         self._height.update(self._fallen, time)
         value, speed = self._height.value, self._height.speed
-        x = float(points[0, 0])
-        if first:
-            self._start, self._start_x = value, x
 
         if self.is_down:
             self._lowest = max(self._lowest, value)
             if self._lowest - value > self._settings.lift:
                 self.is_down = False
-                self._start, self._start_x, self._top_speed = value, x, 0.0
+                self.start_again()
                 return "lift"
             return None
 
+        self._top_speed = max(self._top_speed, speed)
+        if speed > 0 and speed >= self._settings.stop * self._top_speed:
+            return None
+        if self._is_tap():
+            return "tap"
         if speed <= 0:
-            stopped = self._is_tap(value, x)
-            self._start, self._start_x, self._top_speed = value, x, 0.0
-        else:
-            self._top_speed = max(self._top_speed, speed)
-            stopped = speed < self._settings.stop * self._top_speed and self._is_tap(value, x)
-        if stopped:
-            self.is_down = True
-            self._lowest = value
-            return "press"
+            self.start_again()
         return None
 
-    def _is_tap(self, value: float, x: float) -> bool:
-        fall = value - self._start
-        sideways = abs(x - self._start_x) / self._width
+    def start_again(self) -> None:
+        self._start = self._height.value
+        self._sideways = self._top_speed = 0.0
+        self._jumped = False
+
+    def press(self) -> None:
+        self.is_down = True
+        self._lowest = self._height.value
+
+    def _is_tap(self) -> bool:
         return (
-            self._settings.fall <= fall <= self._settings.longest_fall
-            and self.seen - self._first_seen >= self._settings.settle
+            self._settings.fall <= self.fall <= self._settings.longest_fall
             and self._top_speed >= self._settings.speed
-            and fall >= self._settings.steep * sideways
+            and self.fall >= self._settings.steep * abs(self._sideways)
+            and not self._jumped
         )
 
 
@@ -133,40 +130,87 @@ class Finger:
 class Event:
     kind: str  # "press" or "lift"
     finger: Finger
-    fingertip: np.ndarray | None  # None when the hand is not seen any more
+
+
+class Hand:
+    def __init__(self, settings: PressSettings, points: np.ndarray, time: float):
+        self._settings = settings
+        self._width = _width(points)
+        self._first_seen = self.seen = time
+        self._pressed_at = -np.inf
+        self.place = points[MIDDLE_KNUCKLE]
+        self.fingers = [Finger(settings, points[tip]) for tip in FINGERTIPS]
+
+    def update(self, points: np.ndarray, time: float, down: int) -> list[Event]:
+        self.place, self.seen = points[MIDDLE_KNUCKLE], time
+        self._width += 0.2 * (_width(points) - self._width)
+        events, taps = [], []
+        for finger, tip in zip(self.fingers, points[list(FINGERTIPS)], strict=True):
+            kind = finger.update(tip, self._width, time, down)
+            if kind == "lift":
+                events.append(Event("lift", finger))
+            elif kind == "tap":
+                taps.append(finger)
+        if taps:
+            events += self._choose(taps, time)
+        return events
+
+    def _choose(self, taps: list[Finger], time: float) -> list[Event]:
+        """When the whole hand falls, only the finger that falls the most has tapped."""
+        leader = max(
+            (finger for finger in self.fingers if not finger.is_down), key=lambda f: f.fall
+        )
+        may_play = (
+            time - self._first_seen >= self._settings.settle
+            and time - self._pressed_at >= self._settings.alone
+        )
+        if may_play and leader not in taps:
+            for finger in taps:  # wait until the leader stops as well
+                finger.start_again()
+            return []
+        for finger in self.fingers:
+            if not finger.is_down and finger is not leader:
+                finger.start_again()
+        if not may_play:
+            leader.start_again()
+            return []
+        leader.press()
+        self._pressed_at = time
+        return [Event("press", leader)]
 
 
 class PressDetector:
     def __init__(self, settings: PressSettings | None = None):
         self._settings = settings or PressSettings()
-        self._fingers: list[Finger] = []
+        self._hands: list[Hand] = []
 
     def update(self, hands: list[np.ndarray], time: float, down: int = 1) -> list[Event]:
         """`down` is 1 if a falling finger moves down in the picture, or -1 if it moves up."""
         events = []
-        waiting = list(self._fingers)
-        for hand in hands:
-            finger = self._find(hand, waiting)
-            if finger is None:
-                finger = Finger(self._settings)
-                self._fingers.append(finger)
-            else:
-                waiting.remove(finger)
-            if kind := finger.update(hand, time, down):
-                events.append(Event(kind, finger, hand[INDEX_FINGERTIP]))
-        for finger in waiting:
-            if time - finger.seen > self._settings.lost:
-                self._fingers.remove(finger)
-                if finger.is_down:
-                    events.append(Event("lift", finger, None))
+        waiting = list(self._hands)
+        for points in hands:
+            hand = _nearest(points, waiting)
+            if hand is None:
+                self._hands.append(Hand(self._settings, points, time))
+                continue
+            waiting.remove(hand)
+            events += hand.update(points, time, down)
+        for hand in waiting:
+            if time - hand.seen > self._settings.lost:
+                self._hands.remove(hand)
+                events += [Event("lift", finger) for finger in hand.fingers if finger.is_down]
         return events
 
-    def _find(self, hand: np.ndarray, fingers: list[Finger]) -> Finger | None:
-        """MediaPipe may swap the hands' order, so match each one to the nearest known palm."""
 
-        def distance(finger: Finger) -> float:
-            return float(np.linalg.norm(finger.palm - hand[INDEX_KNUCKLE]))
+def _width(points: np.ndarray) -> float:
+    return max(float(np.linalg.norm(points[INDEX_KNUCKLE] - points[LITTLE_KNUCKLE])), 1.0)
 
-        nearest = min(fingers, key=distance, default=None)
-        reach = 1.5 * float(np.linalg.norm(hand[INDEX_KNUCKLE] - hand[LITTLE_KNUCKLE]))
-        return nearest if nearest is not None and distance(nearest) < reach else None
+
+def _nearest(points: np.ndarray, hands: list[Hand]) -> Hand | None:
+    """MediaPipe may swap the hands' order, so match each one to the nearest known one."""
+
+    def distance(hand: Hand) -> float:
+        return float(np.linalg.norm(hand.place - points[MIDDLE_KNUCKLE]))
+
+    nearest = min(hands, key=distance, default=None)
+    return nearest if nearest is not None and distance(nearest) < 1.5 * _width(points) else None
