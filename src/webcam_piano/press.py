@@ -25,14 +25,13 @@ class PressSettings:
 
     # Chosen with recordings of real taps, so that gentle ones count too.
     fall: float = 0.19  # the shortest fall that counts as a press
-    tap_time: float = 0.35  # seconds before the stop in which its direction counts
     longest_fall: float = 1.0  # a longer one is a whole arm that moves
     speed: float = 1.2  # the lowest top speed of that fall, per second
     stop: float = 0.5  # the fall ends when the speed drops to this share of the top speed
     lift: float = 0.14  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
     lift_steep: float = 0.7  # how much it has to rise compared to its movement sideways
-    slide: float = 0.35  # the way along the keys in that time that is not just drifting
+    slide: float = 0.2  # the way along the keys in that time that is not just drifting
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
     jump: float = 0.8  # a longer way between two images is a mistake of the tracking
     alone: float = 0.12  # seconds after a press in which no other finger of that hand plays
@@ -85,15 +84,16 @@ class Finger:
         self._filter = OneEuroFilter()
         self._place = np.zeros(2)
         self._path: deque[_Moment] = deque([_Moment(-np.inf, 0.0, 0.0)])
-        self._start = 0.0  # the height where the current fall began
+        self._start = self._path[0]  # where the current fall began
         self._top_speed = 0.0
+        self._jumped = False
         self.tip = tip  # in pixels
         self.can_slide = False
         self.is_down = False
 
     @property
     def fall(self) -> float:
-        return self._path[-1].height - self._start
+        return self._path[-1].height - self._start.height
 
     @property
     def is_sliding(self) -> bool:
@@ -106,15 +106,12 @@ class Finger:
         # Add up the movements, so that a trembling palm width does not look like one.
         step = (tip - self.tip) / width
         self.tip = tip
-        if np.linalg.norm(step) > self._settings.jump:
-            self.start_again()
-            step = np.zeros(2)
+        self._jumped |= bool(np.linalg.norm(step) > self._settings.jump)
         self._place = self._place + step * (1, down)
         self._filter.update(float(self._place[1]), time)
         height, speed = self._filter.value, self._filter.speed
         self._path.append(_Moment(time, height, float(self._place[0])))
-        window = self._settings.lift_time if self.is_down else self._settings.tap_time
-        while len(self._path) > 2 and time - self._path[0].time > window:
+        while len(self._path) > 2 and time - self._path[0].time > self._settings.lift_time:
             self._path.popleft()
 
         if self.is_down:
@@ -133,21 +130,21 @@ class Finger:
         return None
 
     def start_again(self) -> None:
-        self._path = deque([self._path[-1]])
-        self._start = self._path[-1].height
+        self._start = self._path[-1]
         self._top_speed = 0.0
+        self._jumped = False
 
     def press(self) -> None:
         self.is_down = True
         self._path = deque([self._path[-1]])
 
     def _is_tap(self) -> bool:
-        # The whole approach tells how far it fell, but only its end how it hit the table.
-        sideways = abs(self._path[-1].x - self._path[0].x)
+        sideways = abs(self._path[-1].x - self._start.x)
         return (
             self._settings.fall <= self.fall <= self._settings.longest_fall
             and self._top_speed >= self._settings.speed
             and self.fall >= self._settings.steep * sideways
+            and not self._jumped
         )
 
     def _is_lifted(self) -> bool:

@@ -24,7 +24,6 @@ from webcam_piano.tracker import FINGERTIPS
 GRID = {
     "fall": (0.15, 0.19),
     "longest_fall": (1.0, 1.4),
-    "tap_time": (0.2, 0.35, 0.6),
     "speed": (1.0, 1.2),
     "stop": (0.5, 0.7),
     "steep": (0.7, 1.0, 1.4),
