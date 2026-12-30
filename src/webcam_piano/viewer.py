@@ -13,12 +13,12 @@ from webcam_piano.guided_test import GuidedTest
 from webcam_piano.hands import hand_mask
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
 from webcam_piano.paper import MARKS
-from webcam_piano.pinch import Pinch
+from webcam_piano.placing import FingerPlacer
 from webcam_piano.player import Player
 from webcam_piano.recording import Recorder
 from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, INDEX_FINGERTIP, HandTracker
 from webcam_piano.video import VideoSaver
-from webcam_piano.virtual_keyboard import VirtualKeyboard
+from webcam_piano.virtual_keyboard import FINGERS_AT, KEYBOARD_CORNERS, VirtualKeyboard
 
 WINDOW = "webcam-piano"
 LINE_COLOR = (200, 200, 200)
@@ -31,6 +31,9 @@ WHITE_KEY_COLOR = (255, 255, 255)
 BLACK_KEY_COLOR = (25, 25, 25)
 RIM_COLOR = (70, 70, 70)
 TABLE_EDGE = 0.42  # where the far edge of the table should be, as a share of the height
+# A webcam gets slow when it needs a long exposure. Taps are hard to see with so few images.
+SLOW_CAMERA = "Too dark: turn on a lamp"
+SLOW_FRAME_RATE = 20
 KEY_ESCAPE = 27
 KEY_ENTER = 13
 
@@ -49,6 +52,11 @@ class FrameRate:
         if len(self._times) < 2 or self._times[-1] <= self._times[0]:
             return 0.0
         return (len(self._times) - 1) / (self._times[-1] - self._times[0])
+
+
+def is_camera_slow(frame_rate: float, tracking_ms: float) -> bool:
+    """Whether the camera, and not the computer, is the reason for few images per second."""
+    return 0 < frame_rate < SLOW_FRAME_RATE and tracking_ms < 700 / SLOW_FRAME_RATE
 
 
 def draw_hand(image: np.ndarray, points: np.ndarray) -> None:
@@ -153,15 +161,18 @@ def draw_status(image: np.ndarray, lines: list[str], at_bottom: bool = False) ->
             (12, 30 * row),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.7,
-            (255, 255, 255),
+            TOUCHED_COLOR if line == SLOW_CAMERA else (255, 255, 255),
             1,
             cv2.LINE_AA,
         )
 
 
-def draw_pinch(image: np.ndarray, point: np.ndarray) -> None:
-    x, y = np.rint(point).astype(int).tolist()
-    cv2.circle(image, (x, y), 16, PRESSED_COLOR, 3, cv2.LINE_AA)
+def draw_progress(image: np.ndarray, page: Page, share: float) -> None:
+    """Show between the fingers how much longer they have to lie still."""
+    start, end = page.to_image([(0.02, FINGERS_AT), (0.98, FINGERS_AT)])
+    line = np.rint([start, start + share * (end - start)]).astype(int).tolist()
+    cv2.line(image, line[0], line[1], BLACK_KEY_COLOR, 14, cv2.LINE_AA)
+    cv2.line(image, line[0], line[1], PRESSED_COLOR, 8, cv2.LINE_AA)
 
 
 def draw_guide(image: np.ndarray, rotated: bool = False) -> None:
@@ -202,7 +213,7 @@ class Window:
         self.show_points = True
         self.instruction: str | None = None  # shown instead of the usual hint
         self.player = Player(synth)
-        self._pinch = Pinch()
+        self._placer = FingerPlacer()
         self._mouse_is_down = False
         self._size = (1, 1)
 
@@ -215,8 +226,8 @@ class Window:
         if self.finder:
             page = self.finder.update(image)
         else:
-            if not self.is_playing:
-                self._follow_pinch(hands, time)
+            if not self.keyboard.is_placed and not self.keyboard.is_grabbed:
+                self._place_with_fingers(hands, time)
             page = self.keyboard.page(width, height, self.rotate)
         # First of all, so that drawing does not delay the sound.
         playable = page if self.is_playing else None
@@ -232,33 +243,25 @@ class Window:
                 draw_virtual_keys(image, page, touched, pressed)
                 put_hands_in_front(image, before, page, hands, down=-1 if self.rotate else 1)
         elif self.keyboard and not self.keyboard.is_grabbed:
-            draw_guide(image, self.rotate)
+            if self._placer.corners is None:
+                draw_guide(image, self.rotate)
+            else:
+                corners = self._turn(self._placer.corners * self._size)
+                preview = Page(KEYBOARD_CORNERS, corners)
+                draw_keys(image, preview, [])
+                draw_progress(image, preview, self._placer.progress)
         if self.show_points:
             for hand in hands:
                 draw_hand(image, hand)
-        if self._pinch.point is not None:
-            draw_pinch(image, self._turn(self._pinch.point))
         if hint := self._what_to_do():
             draw_hint(image, hint, at_top=self.rotate)
         # Keep the panel at the end where the hands and not the keys are.
         draw_status(image, [*status, *self._help(page, pressed)], at_bottom=self.rotate)
 
-    def _follow_pinch(self, hands: list[np.ndarray], time: float) -> None:
-        """Let a pinch draw or move the keyboard, just like the mouse does."""
-        if self._mouse_is_down:
-            return
-        event = self._pinch.update([self._turn(hand) for hand in hands], time)
-        width, height = self._size
-        if event == "end":
-            # The fingers drift apart before the pinch is over, so go back to where they were.
-            self.keyboard.drag(*(self._pinch.end / self._size).tolist(), width / height)
-            self.keyboard.release()
-        elif event:
-            place = (self._pinch.point / self._size).tolist()
-            if event == "start":
-                self.keyboard.grab(*place, corners_too=False)
-            else:
-                self.keyboard.drag(*place, width / height)
+    def _place_with_fingers(self, hands: list[np.ndarray], time: float) -> None:
+        if self._placer.update([self._turn(hand) for hand in hands], self._size, time):
+            self.keyboard.place(self._placer.corners)
+            self._placer = FingerPlacer()
 
     def _turn(self, points: np.ndarray) -> np.ndarray:
         """Convert between the picture as shown and as the camera sees it."""
@@ -269,11 +272,11 @@ class Window:
             return self.instruction
         if self.is_playing:
             return None
-        if self.keyboard.is_grabbed:
-            return "Move your hand, then open your fingers"
         if self.keyboard.is_placed:
-            return "Press Space to play, or pinch anywhere to move the piano"
-        return "Pinch thumb and index finger where the piano should start"
+            return "Press Space to play, or 0 to place the piano again"
+        if self._placer.corners is not None:
+            return "Now keep both index fingers still"
+        return "Put both index fingers on the table, at the two ends of the piano"
 
     def _help(self, page: Page | None, pressed: Collection[Key]) -> list[str]:
         lines = []
@@ -284,9 +287,9 @@ class Window:
             lines = [f"Playing: {', '.join(names) or 'nothing'}"]
         if self.keyboard:
             lines.append(
-                "Space: change piano   0: new piano"
+                "Space: stop   0: new piano"
                 if self.is_playing
-                else "+ and -: size   0: new piano"
+                else "Mouse, + and -: change   0: new"
             )
         return [*lines, "R: turn picture   H: hand points", "Esc: quit"]
 
@@ -299,7 +302,7 @@ class Window:
         self.player.stop()
 
     def on_mouse(self, event: int, x: int, y: int, flags: int, _=None) -> None:
-        if self.is_playing or self._pinch.point is not None:
+        if self.is_playing:
             return
         width, height = self._size
         place = (self._turn(np.array([x, y])) / self._size).tolist()
@@ -319,7 +322,7 @@ class Window:
 
     def _let_go(self) -> None:
         self.keyboard.release()
-        self._pinch = Pinch()
+        self._placer = FingerPlacer()
         self._mouse_is_down = False
 
     def _switch_playing(self) -> None:
@@ -391,15 +394,13 @@ def run(
             recording = ", recording" if recorder else ""
             if test:
                 window.instruction = test.update(frame.time, window.is_playing)
-            window.draw(
-                image,
-                hands,
-                [
-                    f"{frame_rate.value:.0f} FPS at {width}x{height}{recording}",
-                    f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
-                ],
-                frame.time,
-            )
+            status = [
+                f"{frame_rate.value:.0f} FPS at {width}x{height}{recording}",
+                f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
+            ]
+            if is_camera_slow(frame_rate.value, tracking_ms):
+                status.append(SLOW_CAMERA)
+            window.draw(image, hands, status, frame.time)
             if recorder:
                 as_camera_sees = [size - hand if turned else hand for hand in hands]
                 corners = window.corners_in_camera(size)

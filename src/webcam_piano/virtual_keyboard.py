@@ -1,4 +1,4 @@
-"""A keyboard that the player draws on the table with a pinch or the mouse, and can then move."""
+"""A keyboard on the table that the fingers or the mouse place, and that the mouse can change."""
 
 import cv2
 import numpy as np
@@ -10,6 +10,10 @@ KEYBOARD_CORNERS = [(0, 0), (1, 0), (1, 1), (0, 1)]
 # Lines that run away from the camera on the table seem to meet at this point, as shares of the
 # picture. The height is a guess that fits a laptop screen tilted toward the table.
 VANISHING_POINT = (0.5, -0.7)
+FOCAL_LENGTH = 1.4  # typical for a laptop webcam, compared to the picture's height
+KEY_LENGTH = 0.8  # of a real piano, compared to the width of one octave
+SHORTEST_KEYS = 0.45  # when there is no more room, in the same way
+FINGERS_AT = 0.85  # where on the keys the fingers lie that place the piano, 1 is the near end
 SHORTEST = 0.35  # the least length of the keys, as a share of the keyboard's width
 # As shares of the picture's width.
 NARROWEST = 0.3
@@ -40,6 +44,10 @@ class VirtualKeyboard:
         self._corners = None
         self._grabbed = None
 
+    def place(self, corners: np.ndarray) -> None:
+        self._corners = corners
+        self._grabbed = None
+
     def corners(self, rotated: bool = False) -> np.ndarray:
         return 1 - self._corners if rotated else self._corners
 
@@ -48,11 +56,10 @@ class VirtualKeyboard:
             return None
         return Page(KEYBOARD_CORNERS, self.corners(rotated) * (width, height))
 
-    def grab(self, x: float, y: float, corners_too: bool = True) -> None:
-        """Take hold of the keyboard from anywhere, or start one if there is none.
+    def grab(self, x: float, y: float) -> None:
+        """Take hold of a corner or the whole keyboard, or start one if there is none.
 
-        Takes a place in the camera's picture, as shares of its size. With `corners_too`, a place
-        close to a corner takes only that corner.
+        Takes a place in the camera's picture, as shares of its size.
         """
         self._start = self._pointer = np.array([x, y])
         if not self.is_placed:
@@ -60,7 +67,7 @@ class VirtualKeyboard:
             return
         self._grabbed = "all"
         distances = np.linalg.norm(self._corners - self._pointer, axis=1)
-        if corners_too and distances.min() < GRIP:
+        if distances.min() < GRIP:
             self._grabbed = int(distances.argmin())
 
     def drag(self, x: float, y: float, aspect: float = 16 / 9) -> None:
@@ -101,6 +108,53 @@ class VirtualKeyboard:
         corners = center + (self._corners - center) * factor
         if _is_usable(corners):
             self._corners = corners
+
+
+def corners_from_ends(left, right, aspect: float) -> np.ndarray | None:
+    """Return the keyboard whose sides are at two fingertips, or None if it does not fit.
+
+    It is a real rectangle on the table, so it also turns with the fingers. Its keys get shorter
+    if they would not fit in the picture otherwise.
+    """
+    left, right = _to_plane(np.array([left, right], float), aspect)
+    width = right - left
+    away = np.array([width[1], -width[0]])  # from the player toward the camera
+    for length in np.linspace(KEY_LENGTH, SHORTEST_KEYS, 8):
+        near, far = (1 - FINGERS_AT) * length * -away, FINGERS_AT * length * away
+        plane = np.array([right + far, left + far, left + near, right + near])
+        if (plane[:, 1] < 0.05).any():
+            continue  # behind the camera
+        corners = _to_picture(plane, aspect)
+        if _is_usable(corners):
+            return corners
+    return None
+
+
+def _tilt() -> tuple[float, float]:
+    """The sine and cosine of the camera's angle below the horizon."""
+    angle = np.arctan2(VANISHING_POINT[1] * -1 + 0.5, FOCAL_LENGTH)
+    return np.sin(angle), np.cos(angle)
+
+
+def _to_plane(places: np.ndarray, aspect: float) -> np.ndarray:
+    """Turn places in the picture into places on the table.
+
+    They are measured from below the camera, to the right and toward the player, and compared to
+    the camera's height.
+    """
+    sin, cos = _tilt()
+    x = (places[:, 0] - 0.5) * aspect / FOCAL_LENGTH
+    y = (places[:, 1] - 0.5) / FOCAL_LENGTH
+    down = y * cos + sin
+    return np.stack([x / down, (cos - y * sin) / down], axis=1)
+
+
+def _to_picture(plane: np.ndarray, aspect: float) -> np.ndarray:
+    sin, cos = _tilt()
+    depth = plane[:, 1] * cos + sin
+    x = plane[:, 0] / depth
+    y = (cos - plane[:, 1] * sin) / depth
+    return np.stack([x * FOCAL_LENGTH / aspect + 0.5, y * FOCAL_LENGTH + 0.5], axis=1)
 
 
 def corners_between(start, end, aspect: float) -> np.ndarray | None:

@@ -4,7 +4,12 @@ import pytest
 
 from webcam_piano.keyboard import KEYS
 from webcam_piano.viewer import Window
-from webcam_piano.virtual_keyboard import VirtualKeyboard, corners_between
+from webcam_piano.virtual_keyboard import (
+    FINGERS_AT,
+    VirtualKeyboard,
+    corners_between,
+    corners_from_ends,
+)
 
 SIZE = (1280, 720)
 START, END = (0.2, 0.5), (0.8, 0.9)
@@ -34,111 +39,88 @@ def hand_on(window, key):
     return hand
 
 
-def pinching_hand(place, is_open=False):
-    """A hand with thumb and index finger at a place given as a share of the picture."""
+def pointing_hand(place):
+    """A hand whose index fingertip is at a place given as a share of the camera's picture."""
     x, y = np.array(place) * SIZE
-    hand = np.tile([x, y - 90.0], (21, 1))
-    hand[0] = (x, y - 200)
-    hand[5], hand[17] = (x - 50, y - 90), (x + 50, y - 90)
-    gap = 45 if is_open else 5
-    hand[4], hand[8] = (x + gap, y), (x - gap, y)
+    hand = np.tile([x, y - 120.0], (21, 1))
+    hand[0] = (x, y - 230)
+    hand[5], hand[17] = (x - 60, y - 120), (x + 60, y - 120)
+    hand[8] = (x, y)
     return hand
 
 
-def show(window, hand, first, count):
-    """Show the same hand, given as the camera sees it, for some pictures at 30 FPS."""
+def show(window, places, first, count, noise=0.0):
+    """Show hands pointing at places in the camera's picture, for some images at 15 FPS."""
+    random = np.random.default_rng(first)
     for number in range(first, first + count):
-        hands = [] if hand is None else [SIZE - hand if window.rotate else hand]
-        window.draw(np.zeros((720, 1280, 3), np.uint8), hands, [], 1 + number / 30)
+        hands = [pointing_hand(place) + random.normal(0, noise, (21, 2)) for place in places]
+        hands = [SIZE - hand if window.rotate else hand for hand in hands]
+        window.draw(np.zeros((720, 1280, 3), np.uint8), hands, [], 1 + number / 15)
+
+
+ENDS = [(0.25, 0.5), (0.75, 0.5)]
 
 
 @pytest.mark.parametrize("rotate", [False, True], ids=["normal", "turned around"])
-def test_a_pinch_draws_the_keyboard_and_then_moves_it(rotate):
+def test_two_still_fingers_place_the_piano_between_them(rotate):
     window = Window(rotate)
-    show(window, pinching_hand(START, is_open=True), 0, 10)
-    assert not window.keyboard.is_grabbed
-    show(window, pinching_hand(START), 10, 10)
-    show(window, pinching_hand((0.4, 0.6)), 20, 3)
-    show(window, pinching_hand((0.6, 0.8)), 23, 3)
-    show(window, pinching_hand(END), 26, 14)
-    # Opening the fingers does not shift the end, and later movements do nothing.
-    show(window, pinching_hand((0.85, 0.9), is_open=True), 40, 5)
-    show(window, pinching_hand((0.3, 0.3), is_open=True), 45, 5)
-    np.testing.assert_allclose(window.keyboard.corners(), CORNERS, atol=1e-6)
+    show(window, ENDS, 0, 10, noise=2)
+    assert not window.keyboard.is_placed
+    show(window, ENDS[::-1], 10, 8, noise=2)  # the order of the hands does not matter
+    assert window.keyboard.is_placed
+    page = window.keyboard.page(*SIZE)
+    left, right = page.to_keyboard(np.array(ENDS) * SIZE)
+    np.testing.assert_allclose(left, (1, FINGERS_AT), atol=0.01)  # the high notes
+    np.testing.assert_allclose(right, (0, FINGERS_AT), atol=0.01)
 
-    show(window, pinching_hand((0.5, 0.7), is_open=True), 50, 5)
-    show(window, pinching_hand((0.5, 0.7)), 55, 10)
-    show(window, pinching_hand((0.55, 0.65)), 65, 5)
-    show(window, None, 70, 40)  # the hand leaves the picture
-    assert not window.keyboard.is_grabbed
-    place = np.array([(0.5, 0.7), (0.55, 0.65)]) * SIZE
-    before = placed_keyboard().page(*SIZE).to_keyboard(place[:1])
-    after = window.keyboard.page(*SIZE).to_keyboard(place[1:])
-    np.testing.assert_allclose(after, before, atol=1e-6)
+    # The hands can now go anywhere, and the piano stays.
+    corners = window.keyboard.corners()
+    show(window, [(0.4, 0.6), (0.8, 0.7)], 20, 40)
+    show(window, [], 60, 40)
+    np.testing.assert_allclose(window.keyboard.corners(), corners)
     window.on_key(ord(" "))
     assert window.is_playing
 
 
-def test_a_short_touch_or_a_short_gap_does_not_count():
+def test_moving_fingers_do_not_place_the_piano():
     window = Window()
-    show(window, pinching_hand(START), 0, 2)
-    show(window, pinching_hand(START, is_open=True), 2, 5)
-    assert not window.keyboard.is_grabbed
-    show(window, pinching_hand(START), 10, 10)
-    show(window, pinching_hand(START, is_open=True), 20, 2)
-    show(window, None, 22, 5)
-    show(window, pinching_hand((0.4, 0.6)), 27, 2)
-    show(window, pinching_hand((0.6, 0.8)), 29, 2)
-    show(window, pinching_hand(END), 31, 5)
-    assert window.keyboard.is_grabbed
-    np.testing.assert_allclose(window.keyboard.corners(), CORNERS, atol=1e-6)
+    for number in range(40):
+        show(window, [(0.25, 0.4 + number / 200), (0.75, 0.5)], number, 1)
+        assert not window.keyboard.is_placed
+    show(window, [(0.25, 0.6), (0.75, 0.5)], 40, 18)
+    assert window.keyboard.is_placed
 
 
-def test_a_resting_fist_does_not_block_the_other_hand():
+def test_a_hand_that_is_lost_for_a_moment_does_not_matter():
     window = Window()
-    window.keyboard = placed_keyboard()
-
-    def show_both(first, count, right):
-        for number in range(first, first + count):
-            hands = [pinching_hand((0.2, 0.4)), right]
-            window.draw(np.zeros((720, 1280, 3), np.uint8), hands, [], 1 + number / 30)
-
-    show_both(0, 30, pinching_hand((0.8, 0.6), is_open=True))
-    assert not window.keyboard.is_grabbed  # the left hand was never open
-    show_both(30, 10, pinching_hand((0.8, 0.6)))
-    show_both(40, 5, pinching_hand((0.75, 0.6)))
-    assert window.keyboard.is_grabbed
-    assert (window.keyboard.corners()[:, 0] < CORNERS[:, 0] - 0.04).all()
+    show(window, ENDS, 0, 7)
+    show(window, ENDS[:1], 7, 2)
+    show(window, ENDS, 9, 9)
+    assert window.keyboard.is_placed
 
 
-def test_the_other_hand_takes_over_from_one_that_is_still():
+@pytest.mark.parametrize(
+    "places",
+    [
+        [(0.25, 0.5)],
+        [(0.45, 0.5), (0.55, 0.5)],  # too close
+        [(0.25, 0.1), (0.75, 0.1)],  # in front of the body
+        [(0.2, 0.95), (0.8, 0.95)],  # no room for the keys
+    ],
+)
+def test_no_piano_in_a_place_that_makes_no_sense(places):
     window = Window()
-    window.keyboard = placed_keyboard()
-
-    def show_both(first, count, *hands):
-        for number in range(first, first + count):
-            window.draw(np.zeros((720, 1280, 3), np.uint8), list(hands), [], 1 + number / 30)
-
-    left, right = (0.2, 0.4), (0.8, 0.6)
-    show_both(0, 5, pinching_hand(left, is_open=True), pinching_hand(right, is_open=True))
-    show_both(5, 30, pinching_hand(left), pinching_hand(right, is_open=True))
-    show_both(35, 10, pinching_hand(left), pinching_hand(right))
-    np.testing.assert_allclose(window.keyboard.corners(), CORNERS)  # it has not moved yet
-    for step in range(10):
-        show_both(45 + step, 1, pinching_hand(left), pinching_hand((0.8 - step / 80, 0.6)))
-    assert (window.keyboard.corners()[:, 0] < CORNERS[:, 0] - 0.04).all()
+    show(window, places, 0, 60)
+    assert not window.keyboard.is_placed
 
 
-def test_opening_the_fingers_does_not_move_the_keyboard():
-    window = Window()
-    window.keyboard = placed_keyboard()
-    show(window, pinching_hand((0.5, 0.7), is_open=True), 0, 5)
-    show(window, pinching_hand((0.5, 0.7)), 5, 30)
-    for number in range(4):  # the hand rises just before the fingers part
-        show(window, pinching_hand((0.5, 0.7 - 0.02 * number)), 35 + number, 1)
-    show(window, pinching_hand((0.5, 0.6), is_open=True), 39, 10)
-    assert not window.keyboard.is_grabbed
-    np.testing.assert_allclose(window.keyboard.corners(), CORNERS, atol=1e-6)
+def test_the_piano_turns_with_the_fingers():
+    straight = corners_from_ends((0.3, 0.45), (0.7, 0.45), 16 / 9)
+    assert straight[0, 1] == pytest.approx(straight[1, 1])
+    turned = corners_from_ends((0.3, 0.42), (0.7, 0.48), 16 / 9)
+    assert turned[0, 1] > turned[1, 1] + 0.03
+    # A piano farther from the camera looks smaller, with the same fingers it is as wide.
+    assert np.ptp(straight[2:, 0]) < np.ptp(straight[:2, 0])
 
 
 def test_starts_on_the_side_of_the_player():
@@ -321,10 +303,9 @@ def test_the_keyboard_is_fixed_while_playing():
     window.on_mouse(cv2.EVENT_MOUSEMOVE, 704, 464, held)
     window.on_mouse(cv2.EVENT_MOUSEWHEEL, 704, 464, 1)
     window.on_key(ord("+"))
-    show(window, pinching_hand((0.5, 0.7)), 0, 10)
-    show(window, pinching_hand((0.3, 0.7)), 10, 10)
-    # Hands that cover the whole table, or no hands at all, change nothing either.
-    show(window, None, 20, 100)
+    # Hands that lie still, or no hands at all, change nothing either.
+    show(window, ENDS, 0, 30)
+    show(window, [], 30, 30)
     np.testing.assert_allclose(window.keyboard.corners(), CORNERS)
 
 

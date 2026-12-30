@@ -27,18 +27,17 @@ py -3.12 -m venv .venv
 
 ## Start
 
-Put a lamp near the table, because the webcam gets slow in a dark room. Then run:
+Put a lamp near the table. In a dark room, the webcam takes only 10 to 15 images per second instead of 30, and the app misses taps. It tells you when it is too dark. Then run:
 
 ```powershell
 .\.venv\Scripts\webcam-piano
 ```
 
-A window shows the webcam and the points it follows on your hands. Tilt the laptop screen forward until the table fills everything below the yellow line. Then create the piano with one hand:
+A window shows the webcam and the points it follows on your hands. Tilt the laptop screen forward until the table fills everything below the yellow line. Then place the piano:
 
-1. Touch your thumb and index finger together over the table, where one corner of the piano should be.
-2. Keep them together and move your hand to the opposite corner. The piano grows with it. If you move only sideways, the app chooses the length of the keys.
-3. Open your fingers. The piano stays there.
-4. Press **Space** to start playing.
+1. Put both index fingers on the table, where the left and right end of the piano should be.
+2. Keep them still for a second, until the green bar is full. The piano stays there, at the same angle as your fingers.
+3. Press **Space** to start playing, or **0** to place the piano again.
 
 Tap the table with any finger to play. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. The key turns green until you lift the finger. Keep an index finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
 
@@ -50,14 +49,13 @@ Press **R** to turn the picture around, which matches your own view of the table
 
 ### Change the piano
 
-Press **Space** again to stop playing and change the piano:
+Press **0** at any time to place the piano again. For small changes, press **Space** to stop playing. Then use the mouse:
 
-- Pinch anywhere and move your hand to move the piano. It slides on the table, so it looks smaller farther from the camera.
+- Drag the piano to move it. It slides on the table, so it looks smaller farther from the camera.
+- Drag a corner to fit it to the angle of the table.
 - Turn the mouse wheel, or press **+** and **-**, to change its size.
-- Drag a corner with the mouse to fit it to the angle of the table.
-- Press **0** to remove the piano and draw a new one.
 
-If the laptop or its screen moves, change the piano or draw it again. Press **H** to hide or show the points on your hands.
+If the laptop or its screen moves, place the piano again. Press **H** to hide or show the points on your hands.
 
 ### Options
 
@@ -81,7 +79,7 @@ If the laptop or its screen moves, change the piano or draw it again. Press **H*
 .\.venv\Scripts\webcam-piano --record-test
 ```
 
-Create the piano and press **Space**. The window then tells you what to do, step by step, for almost two minutes. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
+Place the piano and press **Space**. The window then tells you what to do, step by step, for almost two minutes. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
 
 The test is saved in a new folder in `recordings`: a video of the window and one of the plain camera picture, both without sound, and a file with the points on your hands and the notes that played. The videos show whatever the camera sees, so look at them before you share them. Nothing is uploaded.
 

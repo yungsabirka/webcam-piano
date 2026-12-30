@@ -3,7 +3,7 @@ import pytest
 
 from webcam_piano.model import load_model
 from webcam_piano.tracker import FINGERTIPS, POINTS_PER_HAND, HandTracker
-from webcam_piano.viewer import FINGERTIP_COLOR, FrameRate, draw_hand
+from webcam_piano.viewer import FINGERTIP_COLOR, FrameRate, draw_hand, is_camera_slow
 
 
 def test_frame_rate():
@@ -12,6 +12,13 @@ def test_frame_rate():
     for i in range(50):
         rate.add(i / 25)
     assert rate.value == pytest.approx(25)
+
+
+def test_warns_only_when_the_camera_is_the_reason():
+    assert is_camera_slow(10, tracking_ms=12)
+    assert not is_camera_slow(30, tracking_ms=12)
+    assert not is_camera_slow(12, tracking_ms=80)  # a slow computer
+    assert not is_camera_slow(0, tracking_ms=12)  # nothing measured yet
 
 
 def test_draws_fingertips_and_allows_points_outside_the_image():
