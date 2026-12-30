@@ -1,10 +1,13 @@
 """Turns finger presses and slides on the keyboard into notes."""
 
+from functools import partial
+
 import numpy as np
 
 from webcam_piano.calibration import Page
 from webcam_piano.keyboard import Key, key_near
 from webcam_piano.press import Finger, PressDetector, PressSettings
+from webcam_piano.shadow import is_in_the_air
 
 
 class Player:
@@ -20,8 +23,17 @@ class Player:
     def held(self) -> set[Key]:
         return set(self._held.values())
 
-    def update(self, page: Page | None, hands: list[np.ndarray], time: float, down: int) -> None:
-        for event in self._detector.update(hands, time, down):
+    def update(
+        self,
+        page: Page | None,
+        hands: list[np.ndarray],
+        time: float,
+        down: int,
+        image: np.ndarray | None = None,
+    ) -> None:
+        """With `image`, a finger does not play while its shadow shows that it is in the air."""
+        check = None if image is None or page is None else partial(is_in_the_air, image)
+        for event in self._detector.update(hands, time, down, check):
             if event.kind == "lift":
                 self._let_go(event.finger)
             elif page is not None and (key := self._key_under(event.finger, page)):

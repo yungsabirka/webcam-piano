@@ -49,6 +49,8 @@ At the start, the app checks whether hand tracking is faster on the GPU or the C
 
 Press **F** to play with all fingers, and again to go back to the index fingers. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. With all fingers, more notes play by mistake.
 
+Before a note plays, the app looks for the shadow of your finger, because a finger meets its shadow when it touches the table. If the shadow is farther away, the finger is still in the air and nothing plays. On a table with a pattern this may block real taps. Then press **S** to ignore shadows, and again to check them.
+
 Press **R** to turn the picture around, which matches your own view of the table, and **Esc** to quit.
 
 ### Change the piano

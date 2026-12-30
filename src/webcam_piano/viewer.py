@@ -39,7 +39,7 @@ SLOW_CAMERA = "Too dark: turn on a lamp"
 SLOW_FRAME_RATE = 20
 MUTE = "The microphone hears nothing"
 PANEL_WIDTH = 400
-LETTERS = "qrhcf"
+LETTERS = "qrhcfs"
 NO_KEY = 0xFF
 KEY_ESCAPE = 27
 KEY_ENTER = 13
@@ -249,6 +249,8 @@ class Window:
         self.show_points = True
         self.instruction: str | None = None  # shown instead of the usual hint
         self.player = Player(synth)
+        # On the printed keyboard, the black keys look like shadows.
+        self.looks_for_shadows = not use_paper
         self._placer = FingerPlacer()
         self._mouse_is_down = False
         self._size = (1, 1)
@@ -267,7 +269,8 @@ class Window:
             page = self.keyboard.page(width, height, self.rotate)
         # First of all, so that drawing does not delay the sound.
         playable = page if self.is_playing else None
-        self.player.update(playable, hands, time, down=-1 if self.rotate else 1)
+        clean = image if self.looks_for_shadows else None
+        self.player.update(playable, hands, time, -1 if self.rotate else 1, clean)
         pressed = self.player.held
 
         if page is not None:
@@ -334,9 +337,10 @@ class Window:
             )
         camera = "C: camera settings   " if HAS_SETTINGS else ""
         fingers = "index" if self.player.all_fingers else "all"
+        shadows = "ignore" if self.looks_for_shadows else "check"
         return [
             *lines,
-            f"F: play with {fingers} fingers",
+            f"F: {fingers} fingers" + (f"   S: {shadows} shadows" if self.keyboard else ""),
             "R: turn picture   H: hand points",
             f"{camera}Esc: quit",
         ]
@@ -393,6 +397,8 @@ class Window:
             self.show_points = not self.show_points
         elif letter == "f":
             self.player.switch_fingers()
+        elif letter == "s" and self.keyboard:
+            self.looks_for_shadows = not self.looks_for_shadows
         elif self.keyboard:
             if key in (ord(" "), KEY_ENTER):
                 self._switch_playing()
@@ -461,7 +467,11 @@ def run(
                 details = {"playing": [key.name for key in KEYS if key in window.player.held]}
                 if test:
                     details |= {"step": test.step, "running": test.is_running}
-                details["key"] = key
+                details |= {
+                    "key": key,
+                    "all_fingers": window.player.all_fingers,
+                    "shadows": window.looks_for_shadows,
+                }
                 recorder.add(frame.time, as_camera_sees, size, corners, **details)
             if video:
                 video.add(image, frame.time)

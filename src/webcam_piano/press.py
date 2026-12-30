@@ -8,7 +8,9 @@ falls farther than the rest of its hand.
 """
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from math import pi
 
 import numpy as np
@@ -16,6 +18,8 @@ import numpy as np
 from webcam_piano.tracker import FINGERTIPS
 
 INDEX = 1  # among the fingers of a hand, counted from the thumb
+# Takes the points of a hand and the number of a finger.
+InTheAir = Callable[[np.ndarray, int], bool]
 INDEX_KNUCKLE, MIDDLE_KNUCKLE, LITTLE_KNUCKLE = 5, 9, 17
 
 
@@ -114,11 +118,18 @@ class Finger:
         return self.can_slide and max(places) - min(places) > self._settings.slide
 
     def update(
-        self, tip: np.ndarray, width: float, time: float, down: int, jumped: bool = False
+        self,
+        tip: np.ndarray,
+        width: float,
+        time: float,
+        down: int,
+        jumped: bool = False,
+        is_in_the_air: Callable[[], bool] | None = None,
     ) -> str | None:
         """Return "tap" when a fall stops, "lift" when a finger that is down rises, or None.
 
-        `jumped` says that this step is a mistake of the tracking.
+        `jumped` says that this step is a mistake of the tracking. `is_in_the_air` is only asked
+        about a tap, and again in the next image as long as the finger still falls.
         """
         # Add up the movements, so that a trembling palm width does not look like one.
         step = (tip - self.tip) / width
@@ -141,7 +152,7 @@ class Finger:
         self._top_speed = max(self._top_speed, speed)
         if speed > 0 and speed >= self._settings.stop * self._top_speed:
             return None
-        if self._is_tap():
+        if self._is_tap() and not (is_in_the_air and is_in_the_air()):
             return "tap"
         if speed <= 0:
             self.start_again()
@@ -200,7 +211,9 @@ class Hand:
         # The other fingers often lie on the keys and drift.
         self.fingers[INDEX].can_slide = True
 
-    def update(self, points: np.ndarray, time: float, down: int) -> list[Event]:
+    def update(
+        self, points: np.ndarray, time: float, down: int, is_in_the_air: InTheAir | None
+    ) -> list[Event]:
         self.place, self.seen = points[MIDDLE_KNUCKLE], time
         self._width += 0.2 * (_width(points) - self._width)
         events, taps = [], []
@@ -208,7 +221,8 @@ class Hand:
         for number, tip in enumerate(points[list(FINGERTIPS)]):
             finger = self.fingers[number]
             hopped = number != INDEX and self._has_hopped(number, tip, before)
-            kind = finger.update(tip, self._width, time, down, hopped)
+            check = partial(is_in_the_air, points, number) if is_in_the_air else None
+            kind = finger.update(tip, self._width, time, down, hopped, check)
             if kind == "lift":
                 events.append(Event("lift", finger))
             elif kind == "tap" and self._may_play(finger):
@@ -273,8 +287,17 @@ class PressDetector:
         self._settings = settings or PressSettings()
         self._hands: list[Hand] = []
 
-    def update(self, hands: list[np.ndarray], time: float, down: int = 1) -> list[Event]:
-        """`down` is 1 if a falling finger moves down in the picture, or -1 if it moves up."""
+    def update(
+        self,
+        hands: list[np.ndarray],
+        time: float,
+        down: int = 1,
+        is_in_the_air: InTheAir | None = None,
+    ) -> list[Event]:
+        """`down` is 1 if a falling finger moves down in the picture, or -1 if it moves up.
+
+        `is_in_the_air` can say that a finger does not touch the table, which prevents a press.
+        """
         events = []
         waiting = list(self._hands)
         for points in hands:
@@ -283,7 +306,7 @@ class PressDetector:
                 self._hands.append(Hand(self._settings, points, time))
                 continue
             waiting.remove(hand)
-            events += hand.update(points, time, down)
+            events += hand.update(points, time, down, is_in_the_air)
         for hand in waiting:
             if time - hand.seen > self._settings.lost:
                 self._hands.remove(hand)
