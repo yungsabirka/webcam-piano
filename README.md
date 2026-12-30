@@ -2,11 +2,11 @@
 
 Play a printed piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. For now, the app shows the webcam and follows your hands. It does not play notes yet.
+The project is at an early stage. For now, the app shows the webcam and follows your hands. The piano can be played with the mouse and keyboard, but not with your fingers yet.
 
 ## Install on Windows
 
-You need Python 3.12 and Git. Newer Python versions don't work yet, because the sound library has no Windows package for them. Python 3.12 can be installed next to a newer version.
+You need Python 3.12 or newer and Git.
 
 In PowerShell, install whichever you are missing, then open a new window:
 
@@ -44,9 +44,18 @@ Press **R** to turn the picture around, which matches your own view of the table
 | `--camera 1` | Uses another camera |
 | `--rotate` | Starts with the picture turned around |
 | `--camera-test` | Measures how fast the camera is in several modes |
+| `--piano` | Plays with the mouse and keyboard, without the camera |
 | `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
 | `--device-test` | Compares hand tracking on the GPU and the CPU |
 | `--check` | Only checks that everything is installed |
+
+### Try the piano sound
+
+```powershell
+.\.venv\Scripts\webcam-piano --piano
+```
+
+This opens one octave without the camera. Click the keys, or press **A** to **K** for the white keys and **W E T Y U** for the black ones. Several letters at once play a chord.
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.
 
@@ -64,4 +73,4 @@ To check the code style, run `.\.venv\Scripts\ruff check .` and `.\.venv\Scripts
 
 ## License
 
-[MIT](LICENSE)
+The code is under the [MIT license](LICENSE). The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).

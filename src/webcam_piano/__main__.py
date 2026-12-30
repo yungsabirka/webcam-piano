@@ -34,6 +34,9 @@ def main(argv: list[str] | None = None) -> int:
         help="where hand tracking runs (default: auto, which picks the faster one)",
     )
     parser.add_argument(
+        "--piano", action="store_true", help="play with the mouse and keyboard, without a camera"
+    )
+    parser.add_argument(
         "--device-test", action="store_true", help="compare hand tracking on the GPU and the CPU"
     )
     args = parser.parse_args(argv)
@@ -41,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
         return check()
     if args.camera_test:
         return test_camera(args.camera)
+    if args.piano:
+        return show_piano()
     if args.device_test:
         return test_devices()
     return show_camera(args.camera, args.rotate, args.device)
@@ -122,6 +127,21 @@ def test_devices() -> int:
     else:
         print(f"  {monitor.name}: {before}% busy before, up to {monitor.busiest}% in the GPU test")
     return 0 if cpu.milliseconds is not None else 1
+
+
+def show_piano() -> int:
+    import sounddevice as sd
+
+    from webcam_piano.piano_window import PianoWindow
+    from webcam_piano.synth import Speaker
+
+    try:
+        with Speaker() as speaker:
+            PianoWindow(speaker.synth, f"Sound delay: {speaker.delay_ms:.0f} ms").run()
+    except sd.PortAudioError as error:
+        print(f"Could not play sound: {error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def show_camera(index: int, rotate: bool, device: str) -> int:
