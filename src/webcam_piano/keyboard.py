@@ -10,6 +10,7 @@ NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 WHITE_KEYS = 8
 BLACK_WIDTH = 0.6 / WHITE_KEYS
 BLACK_HEIGHT = 0.62
+TOLERANCE = 0.12 / WHITE_KEYS
 
 
 @dataclass(frozen=True)
@@ -55,6 +56,29 @@ def key_at(x: float, y: float) -> Key | None:
         if key.contains(x, y):
             return key
     return None
+
+
+def key_near(x: float, y: float, held: Key | None = None) -> Key | None:
+    """Like key_at, but forgiving near an edge.
+
+    White keys win at the edge of a black one, because their part between two black keys is narrow.
+    The key that is already held keeps a finger that is only a little beside it.
+    """
+    if held and (
+        held.left - TOLERANCE <= x < held.right + TOLERANCE and -0.05 <= y < held.bottom + 0.05
+    ):
+        key = key_at(x, y)
+        # A finger that really is on a black key has left the white one below it.
+        if held.is_black or key is None or not key.is_black or _is_at_edge(key, x, y):
+            return held
+    key = key_at(x, y)
+    if key and key.is_black and _is_at_edge(key, x, y):
+        return next(key for key in KEYS if not key.is_black and key.contains(x, y))
+    return key
+
+
+def _is_at_edge(key: Key, x: float, y: float) -> bool:
+    return min(x - key.left, key.right - x) < TOLERANCE or key.bottom - y < 0.05
 
 
 def visible_outline(key: Key) -> list[tuple[float, float]]:

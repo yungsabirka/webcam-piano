@@ -104,7 +104,7 @@ class Speaker:
     """Sends a synth's sound to the speakers. Use as a context manager."""
 
     def __init__(self):
-        device, settings = _output_device()
+        device, settings = windows_device("output")
         rate = int(sd.query_devices(device, "output")["default_samplerate"])
         self.synth = Synth(rate)
         self._stream = sd.OutputStream(
@@ -133,10 +133,14 @@ class Speaker:
         output[:] = self.synth.render(frames)
 
 
-def _output_device():
-    """Pick WASAPI on Windows, because the default there (MME) has a long delay."""
+def windows_device(kind: str):
+    """Pick WASAPI on Windows, because the default there (MME) has a long delay.
+
+    `kind` is "input" or "output". Returns the device and its settings for a stream.
+    """
     if sys.platform == "win32":
         for system in sd.query_hostapis():
-            if system["name"] == "Windows WASAPI" and system["default_output_device"] >= 0:
-                return system["default_output_device"], sd.WasapiSettings(auto_convert=True)
+            device = system[f"default_{kind}_device"]
+            if system["name"] == "Windows WASAPI" and device >= 0:
+                return device, sd.WasapiSettings(auto_convert=True)
     return None, None
