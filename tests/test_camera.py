@@ -61,6 +61,21 @@ def test_reports_a_camera_that_hangs():
         capture.allowed.release()
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_opens_the_settings_while_the_camera_runs(works):
+    capture = FakeCapture(frames=2)
+    changes = []
+    capture.set = lambda *change: changes.append(change) or works
+    with Camera(capture) as camera:
+        capture.allowed.release()
+        assert camera.next_frame().number == 1
+        assert camera.open_settings() == works
+        capture.allowed.release()
+        assert camera.next_frame(after=1).number == 2
+        capture.allowed.release()
+    assert changes == [(cv2.CAP_PROP_SETTINGS, 1)]
+
+
 class SteadyCapture:
     """Sends a frame every 20 ms, in the given format."""
 
