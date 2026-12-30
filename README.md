@@ -2,7 +2,7 @@
 
 Play a printed piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. For now, the app only checks that everything it needs is installed.
+The project is at an early stage. For now, the app shows the webcam and follows your hands. It does not play notes yet.
 
 ## Install on Windows
 
@@ -21,27 +21,38 @@ Then get the project:
 git clone https://github.com/yungsabirka/webcam-piano
 cd webcam-piano
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install --upgrade pip
-.venv\Scripts\python -m pip install -e . --group dev
+.\.venv\Scripts\python -m pip install --upgrade pip
+.\.venv\Scripts\python -m pip install -e . --group dev
 ```
 
 ## Start
 
+Tilt the laptop screen forward until the webcam sees your hands on the table, then run:
+
 ```powershell
-.venv\Scripts\webcam-piano
+.\.venv\Scripts\webcam-piano
 ```
 
-It lists the installed libraries and ends with "Everything is installed."
+A window shows the webcam with 21 points on each hand and the frame rate. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
+
+Press **R** to turn the picture around, which matches your own view of the table, and **Q** to quit.
+
+| Option | What it does |
+| --- | --- |
+| `--camera 1` | Uses another camera |
+| `--rotate` | Starts with the picture turned around |
+| `--camera-test` | Measures how fast the camera is in several modes |
+| `--check` | Only checks that everything is installed |
 
 If MediaPipe fails with a DLL error, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and try again.
 
 ## Test
 
 ```powershell
-.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m pytest
 ```
 
-To check the code style, run `.venv\Scripts\ruff check .` and `.venv\Scripts\ruff format .`.
+To check the code style, run `.\.venv\Scripts\ruff check .` and `.\.venv\Scripts\ruff format .`.
 
 ## Branches
 

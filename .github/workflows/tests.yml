@@ -23,4 +23,4 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest
-      - run: webcam-piano
+      - run: webcam-piano --check
