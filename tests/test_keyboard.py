@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from webcam_piano.keyboard import KEYS, key_at, visible_outline
+from webcam_piano.keyboard import KEYS, key_at, key_near, visible_outline
 
 
 def test_one_octave_from_c4_to_c5():
@@ -43,3 +43,17 @@ def test_outline_surrounds_exactly_the_places_that_play_the_key(key):
             distance = cv2.pointPolygonTest(outline, (float(x), float(y)), True)
             if abs(distance) > 0.001:
                 assert (distance > 0) == (key_at(x, y) == key)
+
+
+def test_white_keys_win_at_the_edge_of_a_black_one():
+    assert key_near(1 / 8, 0.1).name == "C#4"
+    assert key_near(1 / 8 - 0.035, 0.1).name == "C4"
+    assert key_near(1 / 8 + 0.035, 0.1).name == "D4"
+    assert key_near(1.1, 0.5) is None
+
+
+def test_a_held_key_keeps_a_finger_beside_it():
+    c, d = key_at(0.05, 0.9), key_at(0.2, 0.9)
+    assert key_near(1 / 8 + 0.01, 0.9, c) == c
+    assert key_near(1 / 8 + 0.03, 0.9, c) == d
+    assert key_near(1 / 8, 0.1, c).name == "C#4"
