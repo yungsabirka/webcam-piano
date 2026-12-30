@@ -13,7 +13,7 @@ from webcam_piano.environment import check_libraries
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="webcam-piano",
-        description="Play a printed piano keyboard on a table, tracked by a laptop webcam.",
+        description="Play a virtual piano keyboard on a table, tracked by a laptop webcam.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument(
@@ -38,6 +38,9 @@ def main(argv: list[str] | None = None) -> int:
         "--piano", action="store_true", help="play with the mouse and keyboard, without a camera"
     )
     parser.add_argument(
+        "--paper", action="store_true", help="use the printed keyboard instead of the virtual one"
+    )
+    parser.add_argument(
         "--print-keyboard",
         nargs="?",
         const="keyboard.pdf",
@@ -58,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         return save_keyboard(Path(args.print_keyboard))
     if args.device_test:
         return test_devices()
-    return show_camera(args.camera, args.rotate, args.device)
+    return show_camera(args.camera, args.rotate, args.device, args.paper)
 
 
 def check() -> int:
@@ -167,7 +170,7 @@ def save_keyboard(path: Path) -> int:
     return 0
 
 
-def show_camera(index: int, rotate: bool, device: str) -> int:
+def show_camera(index: int, rotate: bool, device: str, use_paper: bool) -> int:
     # Imported here so that --check can still report a library that fails to load.
     from webcam_piano import viewer
     from webcam_piano.camera import Camera, CameraError, open_capture
@@ -182,7 +185,7 @@ def show_camera(index: int, rotate: bool, device: str) -> int:
             device = choose_device(model)
         print(f"Hand tracking runs on the {device.upper()}.")
         with Camera(open_capture(index)) as camera, HandTracker(model, device) as tracker:
-            viewer.run(camera, tracker, rotate=rotate)
+            viewer.run(camera, tracker, rotate, use_paper)
     except (CameraError, OSError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1

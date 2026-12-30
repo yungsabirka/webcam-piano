@@ -11,6 +11,7 @@ from webcam_piano.camera import Camera
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
 from webcam_piano.paper import MARKS
 from webcam_piano.tracker import CONNECTIONS, FINGERTIPS, INDEX_FINGERTIP, HandTracker
+from webcam_piano.virtual_keyboard import VirtualKeyboard
 
 WINDOW = "webcam-piano"
 LINE_COLOR = (200, 200, 200)
@@ -18,6 +19,8 @@ POINT_COLOR = (80, 160, 255)
 FINGERTIP_COLOR = (80, 230, 80)
 KEY_COLOR = (255, 170, 60)
 TOUCHED_COLOR = (60, 220, 255)
+WHITE_KEY_COLOR = (255, 255, 255)
+BLACK_KEY_COLOR = (20, 20, 20)
 KEY_ESCAPE = 27
 
 
@@ -56,6 +59,28 @@ def draw_keys(image: np.ndarray, page: Page, touched: list[Key]) -> None:
         cv2.polylines(image, [outline], True, color, 4 if is_touched else 1, cv2.LINE_AA)
 
 
+def draw_virtual_keys(
+    image: np.ndarray, page: Page, touched: list[Key], corners: np.ndarray
+) -> None:
+    """Draw see-through keys, their names, and a grip on each corner."""
+    keys = image.copy()
+    for key in KEYS:
+        outline = np.rint(page.to_image(visible_outline(key))).astype(np.int32)
+        color = BLACK_KEY_COLOR if key.is_black else WHITE_KEY_COLOR
+        cv2.fillPoly(keys, [outline], TOUCHED_COLOR if key in touched else color)
+    cv2.addWeighted(keys, 0.55, image, 0.45, 0, dst=image)
+    draw_keys(image, page, touched)
+
+    for key in KEYS:
+        x, y = page.to_image([((key.left + key.right) / 2, key.bottom - 0.08)])[0]
+        (width, height), _ = cv2.getTextSize(key.name, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        color = WHITE_KEY_COLOR if key.is_black and key not in touched else BLACK_KEY_COLOR
+        place = (round(x - width / 2), round(y + height / 2))
+        cv2.putText(image, key.name, place, cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
+    for x, y in corners.tolist():
+        cv2.circle(image, (round(x), round(y)), 9, KEY_COLOR, cv2.FILLED, cv2.LINE_AA)
+
+
 def keys_under_index_fingers(page: Page, hands: list[np.ndarray]) -> list[Key]:
     if not hands:
         return []
@@ -64,13 +89,14 @@ def keys_under_index_fingers(page: Page, hands: list[np.ndarray]) -> list[Key]:
     return sorted(keys, key=lambda key: key.note)
 
 
-def draw_status(image: np.ndarray, lines: list[str]) -> None:
+def draw_status(image: np.ndarray, lines: list[str], at_bottom: bool = False) -> None:
     # A dark panel keeps the text readable on any background.
-    panel = image[: 30 * len(lines) + 12, :380]
+    height = 30 * len(lines) + 12
+    panel = image[-height:, :400] if at_bottom else image[:height, :400]
     panel[:] = panel // 4
     for row, line in enumerate(lines, start=1):
         cv2.putText(
-            image,
+            panel,
             line,
             (12, 30 * row),
             cv2.FONT_HERSHEY_SIMPLEX,
@@ -81,52 +107,113 @@ def draw_status(image: np.ndarray, lines: list[str]) -> None:
         )
 
 
-def run(camera: Camera, tracker: HandTracker, rotate: bool = False) -> None:
+class Window:
+    """The camera window, with either the virtual keyboard or the printed one."""
+
+    def __init__(self, rotate: bool = False, use_paper: bool = False):
+        self.rotate = rotate
+        self.finder = PageFinder() if use_paper else None
+        self.keyboard = None if use_paper else VirtualKeyboard()
+        self._size = (1, 1)
+
+    def draw(self, image: np.ndarray, hands: list[np.ndarray], status: list[str]) -> None:
+        """Draw the keyboard, the hands and the status on the turned image."""
+        height, width = image.shape[:2]
+        self._size = (width, height)
+        if self.finder:
+            page = self.finder.update(image)
+            touched = keys_under_index_fingers(page, hands) if page else []
+            if page:
+                draw_keys(image, page, touched)
+            help_lines = ["R: turn picture   Esc: quit"]
+        else:
+            page = self.keyboard.page(width, height, self.rotate)
+            touched = keys_under_index_fingers(page, hands)
+            corners = self.keyboard.corners(self.rotate) * (width, height)
+            draw_virtual_keys(image, page, touched, corners)
+            help_lines = ["Drag keys or corners. + - 0: size", "R: turn picture   Esc: quit"]
+        for hand in hands:
+            draw_hand(image, hand)
+
+        if page is None:
+            playing = f"Show the whole page: {self.finder.marks_seen} of {len(MARKS)} marks"
+        else:
+            playing = f"Index finger on: {', '.join(key.name for key in touched) or 'no key'}"
+        # Keep the panel at the end where the hands and not the keys are.
+        draw_status(image, [*status, playing, *help_lines], at_bottom=self.rotate)
+
+    def on_mouse(self, event: int, x: int, y: int, flags: int, _=None) -> None:
+        if self.keyboard is None:
+            return
+        place = np.array([x, y]) / self._size
+        if self.rotate:
+            place = 1 - place
+        if event == cv2.EVENT_LBUTTONDOWN:
+            self.keyboard.grab(*place.tolist())
+        elif event == cv2.EVENT_MOUSEMOVE:
+            # The button may have been let go outside the window.
+            if flags & cv2.EVENT_FLAG_LBUTTON:
+                self.keyboard.drag(*place.tolist())
+            else:
+                self.keyboard.release()
+        elif event == cv2.EVENT_LBUTTONUP:
+            self.keyboard.release()
+        elif event == cv2.EVENT_MOUSEWHEEL:
+            self.keyboard.resize(1.05 if flags > 0 else 1 / 1.05)
+
+    def on_key(self, key: int) -> bool:
+        """Return whether to go on."""
+        if key in (ord("q"), ord("Q"), KEY_ESCAPE):
+            return False
+        if key in (ord("r"), ord("R")):
+            self.rotate = not self.rotate
+            if self.finder:
+                self.finder.reset()
+        elif self.keyboard:
+            if key in (ord("+"), ord("=")):
+                self.keyboard.resize(1.05)
+            elif key == ord("-"):
+                self.keyboard.resize(1 / 1.05)
+            elif key == ord("0"):
+                self.keyboard.reset()
+        return True
+
+
+def run(
+    camera: Camera, tracker: HandTracker, rotate: bool = False, use_paper: bool = False
+) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
-    finder = PageFinder()
+    window = Window(rotate, use_paper)
     number = 0
+    cv2.namedWindow(WINDOW, cv2.WINDOW_AUTOSIZE)
+    cv2.setMouseCallback(WINDOW, window.on_mouse)
     try:
         while True:
             frame = camera.next_frame(after=number)
             number = frame.number
             # The webcam faces the player, so turning its picture around shows the table
             # as the player sees it.
-            image = cv2.rotate(frame.image, cv2.ROTATE_180) if rotate else frame.image.copy()
+            turned = window.rotate
+            image = cv2.rotate(frame.image, cv2.ROTATE_180) if turned else frame.image.copy()
 
             started = perf_counter()
             hands = tracker.find_hands(image, frame.time)
             tracking_ms = (perf_counter() - started) * 1000
             frame_rate.add(perf_counter())
 
-            page = finder.update(image)
-            if page is None:
-                keyboard_status = f"Show the whole page: {finder.marks_seen} of {len(MARKS)} marks"
-            else:
-                touched = keys_under_index_fingers(page, hands)
-                draw_keys(image, page, touched)
-                names = ", ".join(key.name for key in touched)
-                keyboard_status = f"Index finger on: {names or 'no key'}"
-            for hand in hands:
-                draw_hand(image, hand)
             height, width = image.shape[:2]
-            draw_status(
+            window.draw(
                 image,
+                hands,
                 [
                     f"{frame_rate.value:.0f} FPS at {width}x{height}",
                     f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
-                    keyboard_status,
-                    "R: rotate   Q: quit",
                 ],
             )
             cv2.imshow(WINDOW, image)
-
-            key = cv2.waitKey(1) & 0xFF
-            if key in (ord("q"), ord("Q"), KEY_ESCAPE):
+            if not window.on_key(cv2.waitKey(1) & 0xFF):
                 return
-            if key in (ord("r"), ord("R")):
-                rotate = not rotate
-                finder.reset()
             if cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 return
     finally:

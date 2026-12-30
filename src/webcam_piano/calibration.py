@@ -5,24 +5,24 @@ import numpy as np
 
 from webcam_piano import paper
 
-PAGE_POINTS = {mark.id: np.array(mark.corners) for mark in paper.MARKS}
+# The marks' corners, as positions on the keyboard.
+MARK_POSITIONS = {
+    mark.id: (np.array(mark.corners) - (paper.KEYBOARD_LEFT, paper.KEYBOARD_TOP))
+    / (paper.KEYBOARD_WIDTH, paper.KEYBOARD_HEIGHT)
+    for mark in paper.MARKS
+}
 # Marks that are off by more pixels than this mean that the page or the laptop moved.
 MOVED_PIXELS = 4.0
 
 
 class Page:
-    """Where the page lies in the image. Keyboard positions run from 0 to 1, as in KEYS."""
+    """Where the keyboard lies in the image. Its positions run from 0 to 1, as in KEYS."""
 
-    def __init__(self, marks: dict[int, np.ndarray]):
-        """`marks` holds the four corners of every mark, in pixels."""
-        ids = sorted(PAGE_POINTS)
-        on_page = np.concatenate([PAGE_POINTS[id] for id in ids])
-        on_keyboard = (on_page - (paper.KEYBOARD_LEFT, paper.KEYBOARD_TOP)) / (
-            paper.KEYBOARD_WIDTH,
-            paper.KEYBOARD_HEIGHT,
+    def __init__(self, positions, pixels):
+        """Takes at least four points on the keyboard and where the image shows them."""
+        self._to_image, _ = cv2.findHomography(
+            np.asarray(positions, float), np.asarray(pixels, float)
         )
-        in_image = np.concatenate([marks[id] for id in ids])
-        self._to_image, _ = cv2.findHomography(on_keyboard, in_image)
         self._to_keyboard = np.linalg.inv(self._to_image)
 
     def to_keyboard(self, pixels) -> np.ndarray:
@@ -67,7 +67,7 @@ class PageFinder:
         if self.page is not None and self._has_moved(found):
             self.page = None
             self._samples = 0
-        if len(found) == len(PAGE_POINTS):
+        if len(found) == len(MARK_POSITIONS):
             self._add(found)
         return self.page
 
@@ -78,7 +78,7 @@ class PageFinder:
         return {
             int(id): mark.reshape(4, 2).astype(float)
             for id, mark in zip(ids.flatten(), corners, strict=True)
-            if int(id) in PAGE_POINTS
+            if int(id) in MARK_POSITIONS
         }
 
     def _has_moved(self, found: dict[int, np.ndarray]) -> bool:
@@ -96,4 +96,7 @@ class PageFinder:
         else:
             for id, mark in found.items():
                 self._marks[id] = self._marks[id] + (mark - self._marks[id]) / self._samples
-        self.page = Page(self._marks)
+        self.page = Page(
+            np.concatenate(list(MARK_POSITIONS.values())),
+            np.concatenate([self._marks[id] for id in MARK_POSITIONS]),
+        )
