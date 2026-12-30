@@ -31,7 +31,7 @@ class PressSettings:
     lift: float = 0.1  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
     slow_lift: float = 0.25  # how far it rises before the note ends, however long this takes
-    lift_steep: float = 0.7  # how much it has to rise compared to its movement sideways
+    lift_steep: float = 0.85  # how much it has to rise compared to its movement sideways
     slide: float = 0.2  # the way along the keys in that time that is not just drifting
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
     jump: float = 0.8  # a longer way between two images is a mistake of the tracking
