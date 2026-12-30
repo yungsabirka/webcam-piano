@@ -283,9 +283,7 @@ class Window:
             return None
         if self.keyboard.is_placed:
             return "Press Space to play, or 0 to place the piano again"
-        if self._placer.corners is not None:
-            return "Now keep both index fingers still"
-        return "Put both index fingers on the table, at the two ends of the piano"
+        return self._placer.hint
 
     def _help(self, page: Page | None, pressed: Collection[Key]) -> list[str]:
         lines = []

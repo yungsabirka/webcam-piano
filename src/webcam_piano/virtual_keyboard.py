@@ -14,6 +14,8 @@ FOCAL_LENGTH = 1.4  # typical for a laptop webcam, compared to the picture's hei
 KEY_LENGTH = 0.8  # of a real piano, compared to the width of one octave
 SHORTEST_KEYS = 0.45  # when there is no more room, in the same way
 FINGERS_AT = 0.85  # where on the keys the fingers lie that place the piano, 1 is the near end
+FINGERS_AT_LEAST = 0.4  # when there is no more room, in the same way
+MOST_CUT = 0.45  # how much narrower it may get to fit, compared to the way between the fingers
 SHORTEST = 0.35  # the least length of the keys, as a share of the keyboard's width
 # As shares of the picture's width.
 NARROWEST = 0.3
@@ -111,22 +113,36 @@ class VirtualKeyboard:
 
 
 def corners_from_ends(left, right, aspect: float) -> np.ndarray | None:
-    """Return the keyboard whose sides are at two fingertips, or None if it does not fit.
+    """Return the keyboard whose sides are at two fingertips, or None if there is no room for it.
 
-    It is a real rectangle on the table, so it also turns with the fingers. Its keys get shorter
-    if they would not fit in the picture otherwise.
+    It is a real rectangle on the table, so it also turns with the fingers. Where it would not fit
+    in the picture, its keys get shorter, then it moves toward the player, and a side that sticks
+    out moves inward.
     """
-    left, right = _to_plane(np.array([left, right], float), aspect)
-    width = right - left
-    away = np.array([width[1], -width[0]])  # from the player toward the camera
-    for length in np.linspace(KEY_LENGTH, SHORTEST_KEYS, 8):
-        near, far = (1 - FINGERS_AT) * length * -away, FINGERS_AT * length * away
+    ends = _to_plane(np.array([left, right], float), aspect)
+    whole = ends[1] - ends[0]
+    length, fingers_at, cut = KEY_LENGTH, FINGERS_AT, np.zeros(2)
+    while cut.sum() < MOST_CUT:
+        left, right = ends[0] + cut[0] * whole, ends[1] - cut[1] * whole
+        width = right - left
+        away = length * np.array([width[1], -width[0]])  # from the player toward the camera
+        far, near = fingers_at * away, (fingers_at - 1) * away
         plane = np.array([right + far, left + far, left + near, right + near])
-        if (plane[:, 1] < 0.05).any():
-            continue  # behind the camera
-        corners = _to_picture(plane, aspect)
-        if _is_usable(corners):
-            return corners
+        is_in_front = (plane[:, 1] > 0.05).all()  # and not behind the camera
+        if is_in_front:
+            corners = _to_picture(plane, aspect)
+            if _is_usable(corners):
+                return corners
+            cut += 0.02 * np.array([corners[:, 0].min() < 0, corners[:, 0].max() > 1])
+        if not is_in_front or corners[:, 1].max() > 1:
+            if length > SHORTEST_KEYS:
+                length -= 0.05
+            elif fingers_at > FINGERS_AT_LEAST:
+                fingers_at -= 0.05
+            else:
+                return None
+        elif corners[:, 0].min() >= 0 and corners[:, 0].max() <= 1:
+            return None  # it fits, but has no sensible shape
     return None
 
 

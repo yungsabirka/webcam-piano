@@ -1,6 +1,6 @@
 """Puts the piano between the tips of both index fingers, once they lie still on the table."""
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -15,6 +15,13 @@ STILL = 0.15  # how far a fingertip may move meanwhile, in palm widths
 STEADY = 0.85  # share of the images in which it has to be that still
 HIGHEST = 0.3  # fingertips above this share of the picture's height are not on the table
 
+START = "Put both index fingers on the table, at the two ends of the piano"
+ONE_HAND = "Show both hands. The camera sees only one"
+TOO_CLOSE = "Move your index fingers farther apart"
+TOO_FAR = "Move your hands closer to the screen"
+NO_ROOM = "Move your hands a little away from the screen"
+WAIT = "Now keep both index fingers still"
+
 
 @dataclass(frozen=True)
 class _Look:
@@ -22,6 +29,7 @@ class _Look:
     ends: np.ndarray | None  # both fingertips from left to right, as shares of the picture
     pixels: np.ndarray | None
     palm: float
+    hint: str  # what the player should do
 
 
 class FingerPlacer:
@@ -31,6 +39,7 @@ class FingerPlacer:
         self._looks: deque[_Look] = deque()
         self.corners: np.ndarray | None = None  # where the piano would be now
         self.progress = 0.0  # from 0 to 1, when the piano is placed
+        self.hint = START
 
     def update(self, hands: list[np.ndarray], size: tuple[int, int], time: float) -> bool:
         """Return True once the piano has found its place, which is then in `corners`."""
@@ -39,12 +48,16 @@ class FingerPlacer:
         while time - self._looks[0].time > HOLD:
             self._looks.popleft()
         self.progress = 0.0
+        # The most common one, because the camera often loses a hand for a moment.
+        self.hint = Counter(look.hint for look in self._looks).most_common(1)[0][0]
         seen = [look for look in self._looks if look.ends is not None]
         if not seen:
             self.corners = None
             return False
         if look.ends is not None:
             self.corners = corners_from_ends(*look.ends, size[0] / size[1])
+        if self.hint == WAIT and self.corners is None:
+            self.hint = NO_ROOM
 
         still_since = self._still_since(seen)
         if self.corners is None or still_since is None:
@@ -73,11 +86,15 @@ class FingerPlacer:
 
 
 def _look(hands: list[np.ndarray], size: tuple[int, int], time: float) -> _Look:
-    nothing = _Look(time, None, None, 0.0)
+    def nothing(hint: str) -> _Look:
+        return _Look(time, None, None, 0.0, hint)
+
     if len(hands) != 2:
-        return nothing
+        return nothing(ONE_HAND if hands else START)
     pixels = np.array(sorted(hand[INDEX_FINGERTIP].tolist() for hand in hands))
     ends = pixels / size
-    if ends[1, 0] - ends[0, 0] < NARROWEST or ends[:, 1].min() < HIGHEST or ends.max() > 1:
-        return nothing
-    return _Look(time, ends, pixels, min(palm_width(hand) for hand in hands))
+    if ends[:, 1].min() < HIGHEST:
+        return nothing(TOO_FAR)
+    if ends[1, 0] - ends[0, 0] < NARROWEST:
+        return nothing(TOO_CLOSE)
+    return _Look(time, ends, pixels, min(palm_width(hand) for hand in hands), WAIT)

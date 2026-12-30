@@ -2,10 +2,13 @@ import cv2
 import numpy as np
 import pytest
 
+from webcam_piano import placing
+from webcam_piano.calibration import Page
 from webcam_piano.keyboard import KEYS
 from webcam_piano.viewer import Window
 from webcam_piano.virtual_keyboard import (
     FINGERS_AT,
+    KEYBOARD_CORNERS,
     VirtualKeyboard,
     corners_between,
     corners_from_ends,
@@ -100,18 +103,33 @@ def test_a_hand_that_is_lost_for_a_moment_does_not_matter():
 
 
 @pytest.mark.parametrize(
-    "places",
+    "places, hint",
     [
-        [(0.25, 0.5)],
-        [(0.45, 0.5), (0.55, 0.5)],  # too close
-        [(0.25, 0.1), (0.75, 0.1)],  # in front of the body
-        [(0.2, 0.95), (0.8, 0.95)],  # no room for the keys
+        ([], placing.START),
+        ([(0.25, 0.5)], placing.ONE_HAND),
+        ([(0.45, 0.5), (0.55, 0.5)], placing.TOO_CLOSE),
+        ([(0.25, 0.1), (0.75, 0.1)], placing.TOO_FAR),  # in front of the body
+        ([(0.2, 0.95), (0.8, 0.95)], placing.NO_ROOM),
     ],
 )
-def test_no_piano_in_a_place_that_makes_no_sense(places):
-    window = Window()
-    show(window, places, 0, 60)
-    assert not window.keyboard.is_placed
+def test_says_why_there_is_no_piano(places, hint):
+    placer = placing.FingerPlacer()
+    for number in range(60):
+        assert not placer.update([pointing_hand(place) for place in places], SIZE, number / 15)
+    assert placer.hint == hint
+
+
+@pytest.mark.parametrize("y", [0.4, 0.55, 0.7])
+@pytest.mark.parametrize("left, right", [(0.05, 0.95), (0.05, 0.5), (0.5, 0.95), (0.35, 0.65)])
+@pytest.mark.parametrize("slant", [-0.05, 0, 0.05])
+def test_the_piano_fits_wherever_the_fingers_are(left, right, y, slant):
+    corners = corners_from_ends((left, y + slant), (right, y - slant), 16 / 9)
+    assert corners.min() >= 0 and corners.max() <= 1
+    page = Page(KEYBOARD_CORNERS, corners * SIZE)
+    ends = page.to_keyboard(np.array([(left, y + slant), (right, y - slant)]) * SIZE)
+    # The fingers are at the sides of the piano, or a little beside it.
+    assert (abs(ends[:, 0] - (1, 0)) < 0.4).all()
+    assert (ends[:, 1] > 0.3).all() and (ends[:, 1] < 1).all()
 
 
 def test_the_piano_turns_with_the_fingers():

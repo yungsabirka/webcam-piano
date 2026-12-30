@@ -36,7 +36,7 @@ Put a lamp near the table. In a dark room, the webcam takes only 10 to 15 images
 A window shows the webcam and the points it follows on your hands. Tilt the laptop screen forward until the table fills everything below the yellow line. Then place the piano:
 
 1. Put both index fingers on the table, where the left and right end of the piano should be.
-2. Keep them still for a second, until the green bar is full. The piano stays there, at the same angle as your fingers.
+2. Keep them still for a second, until the green bar is full. The piano stays there, at the same angle as your fingers. If it would not fit in the picture, it gets smaller. If there is no piano, the top of the window tells you where to move your hands.
 3. Press **Space** to start playing, or **0** to place the piano again.
 
 Tap the table with any finger to play. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. The key turns green until you lift the finger. Keep an index finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
