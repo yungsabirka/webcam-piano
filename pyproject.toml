@@ -13,6 +13,7 @@ requires-python = ">=3.12"
 dependencies = [
     "mediapipe~=1.5",
     "numpy>=2",
+    "onnxruntime>=1.20",
     # MediaPipe needs this OpenCV package. Installing opencv-python next to it
     # breaks cv2, because both write to the same folder.
     "opencv-contrib-python",

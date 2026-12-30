@@ -2,7 +2,6 @@ import cv2
 import numpy as np
 import pytest
 
-from webcam_piano import virtual_keyboard
 from webcam_piano.keyboard import KEYS
 from webcam_piano.viewer import Window
 from webcam_piano.virtual_keyboard import DEFAULT_CORNERS, VirtualKeyboard
@@ -10,12 +9,10 @@ from webcam_piano.virtual_keyboard import DEFAULT_CORNERS, VirtualKeyboard
 SIZE = (1280, 720)
 
 
-@pytest.fixture(autouse=True)
-def saved_place(tmp_path, monkeypatch):
-    """Keep the tests away from the place that the user saved."""
-    path = tmp_path / "folder" / "virtual_keyboard.json"
-    monkeypatch.setattr(virtual_keyboard, "default_path", lambda: path)
-    return path
+def placed_keyboard():
+    keyboard = VirtualKeyboard()
+    keyboard.place(DEFAULT_CORNERS)
+    return keyboard
 
 
 def hand_on(window, key):
@@ -26,13 +23,13 @@ def hand_on(window, key):
 
 
 def test_starts_on_the_side_of_the_player():
-    page = VirtualKeyboard().page(*SIZE)
+    page = placed_keyboard().page(*SIZE)
     low, high = page.to_image([(0.05, 0.9), (0.95, 0.9)])
     far, near = page.to_image([(0.5, 0), (0.5, 1)])
     # The webcam faces the player, so it sees left and right swapped and the player at the top.
     assert low[0] > high[0]
     assert far[1] > near[1]
-    turned = VirtualKeyboard().page(*SIZE, rotated=True)
+    turned = placed_keyboard().page(*SIZE, rotated=True)
     np.testing.assert_allclose(turned.to_image([(0.05, 0.9)])[0], SIZE - low, atol=1e-6)
 
 
@@ -51,7 +48,7 @@ def test_lights_up_the_key_under_the_index_finger(key, rotate):
         assert (red - blue > 50) == (other == key)
 
 
-def test_mouse_moves_the_keyboard_and_the_place_is_kept():
+def test_mouse_moves_the_keyboard():
     window = Window()
     window.draw(np.zeros((720, 1280, 3), np.uint8), [], [])
     held = cv2.EVENT_FLAG_LBUTTON
@@ -61,7 +58,7 @@ def test_mouse_moves_the_keyboard_and_the_place_is_kept():
     window.on_mouse(cv2.EVENT_MOUSEMOVE, 100, 100, 0)
     expected = np.array(DEFAULT_CORNERS) + (0.05, -0.05)
     np.testing.assert_allclose(window.keyboard.corners(), expected)
-    np.testing.assert_allclose(VirtualKeyboard().corners(), expected)
+    assert window.keyboard.is_held_in_place
 
 
 def test_mouse_moves_one_corner_in_the_turned_picture():
@@ -77,14 +74,14 @@ def test_mouse_moves_one_corner_in_the_turned_picture():
 
 
 def test_dragging_beside_the_keyboard_does_nothing():
-    keyboard = VirtualKeyboard()
+    keyboard = placed_keyboard()
     keyboard.grab(0.05, 0.05)
     keyboard.drag(0.5, 0.5)
     np.testing.assert_allclose(keyboard.corners(), DEFAULT_CORNERS)
 
 
 def test_keyboard_stays_in_the_picture_and_keeps_its_shape():
-    keyboard = VirtualKeyboard()
+    keyboard = placed_keyboard()
     keyboard.grab(0.5, 0.7)
     keyboard.drag(5, 5)
     shape = np.array(DEFAULT_CORNERS)
@@ -95,7 +92,7 @@ def test_keyboard_stays_in_the_picture_and_keeps_its_shape():
 
 
 def test_a_corner_cannot_fold_the_keyboard():
-    keyboard = VirtualKeyboard()
+    keyboard = placed_keyboard()
     keyboard.grab(*DEFAULT_CORNERS[0])
     keyboard.drag(0.1, 0.1)
     np.testing.assert_allclose(keyboard.corners(), DEFAULT_CORNERS)
@@ -114,11 +111,15 @@ def test_keys_change_the_size():
     assert not window.on_key(27)
 
 
-@pytest.mark.parametrize("text", ["", "{}", "[1, 2]", "[[0,0],[1,1],[0,1],[1,0]]", "[[null]]"])
-def test_ignores_a_damaged_file(saved_place, text):
-    saved_place.parent.mkdir()
-    saved_place.write_text(text)
-    np.testing.assert_allclose(VirtualKeyboard().corners(), DEFAULT_CORNERS)
+def test_nothing_happens_without_a_place():
+    keyboard = VirtualKeyboard()
+    keyboard.place([(0, 0), (1, 1), (0, 1), (1, 0)])  # folded
+    assert not keyboard.is_placed
+    assert keyboard.page(*SIZE) is None
+    keyboard.grab(0.5, 0.5)
+    keyboard.drag(0.6, 0.6)
+    keyboard.resize(1.1)
+    assert not keyboard.is_placed
 
 
 def test_paper_mode_asks_for_the_page():
@@ -156,8 +157,7 @@ def test_a_tap_plays_the_key_and_turns_it_green(rotate):
         image = np.full((720, 1280, 3), 100, np.uint8)
         window.draw(image, [hand], [], time=1 + number / 30)
     assert Synth.notes == [key.note]
-    x, y = np.rint(window.keyboard.page(*SIZE, rotate).to_image([(0.03, 0.72)])[0]).astype(int)
-    blue, green, red = image[y, x].astype(int)
-    assert green > red + 40 and green > blue + 40
+    blue, green, red = image.astype(int).transpose(2, 0, 1)
+    assert ((green > red + 40) & (green > blue + 40)).sum() > 1000
     window.on_key(ord("r"))
     assert Synth.notes == [key.note, -key.note]

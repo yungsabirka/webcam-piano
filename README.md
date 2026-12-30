@@ -33,21 +33,23 @@ Tilt the laptop screen forward until the webcam sees your hands on the table, th
 .\.venv\Scripts\webcam-piano
 ```
 
-A window shows the webcam with a piano keyboard drawn on the table and 21 points on each hand. The key under each index finger turns yellow. Tap the table to play it, and it turns green until you lift the finger. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
+A window shows the webcam. The app looks for an empty, flat table in the picture and puts a piano on it, under your hands. While it sees no table, it shows no piano. The key under each index finger turns yellow. Tap the table to play it, and it turns green until you lift the finger.
+
+The first start downloads two models: hand tracking (8 MB, from Google) and table finding (99 MB, from GitHub). The video stays on your computer.
 
 At the start, the app checks whether hand tracking is faster on the GPU or the CPU and uses the faster one. If the GPU does not work, it uses the CPU.
 
 Press **R** to turn the picture around, which matches your own view of the table, and **Esc** to quit.
 
-### Place the keyboard
+### Move the piano
 
-Watch the screen and put the keyboard where your hands reach it:
+The app places the piano by itself. You can also change it:
 
-- Drag the keyboard to move it, or drag a corner to fit it to the angle of the table.
+- Drag it to move it, or drag a corner to fit it to the angle of the table.
 - Turn the mouse wheel, or press **+** and **-**, to change its size.
-- Press **0** to put it back to the start.
+- Press **0** to let the app find a new place.
 
-The app remembers the place for next time.
+Press **H** to see the points that the app follows on your hands.
 
 ### Options
 
@@ -100,4 +102,4 @@ To check the code style, run `.\.venv\Scripts\ruff check .` and `.\.venv\Scripts
 
 ## License
 
-The code is under the [MIT license](LICENSE). The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).
+The code is under the [MIT license](LICENSE). The table finding model is Depth Anything V2 Small, under the Apache 2.0 license, and is downloaded rather than included. The piano samples are in the public domain, see [their source](src/webcam_piano/sounds/LICENSE.md).

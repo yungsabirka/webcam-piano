@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from webcam_piano import viewer, virtual_keyboard
+from webcam_piano import viewer
 from webcam_piano.__main__ import main
 from webcam_piano.camera import Frame
 from webcam_piano.recording import Recorder, load_recording
@@ -13,7 +13,7 @@ def test_saves_and_loads_the_points(tmp_path):
     hand = np.arange(42.0).reshape(21, 2) + 0.25
     corners = np.array([[4.0, 3], [1, 3], [1, 1], [4, 1]])
     with Recorder(path) as recorder:
-        recorder.add(100.0, [], (1280, 720), corners)
+        recorder.add(100.0, [], (1280, 720), None)
         recorder.add(100.5, [hand, hand + 100], (1280, 720), corners)
     recording = load_recording(path)
     assert recording.size == (1280, 720)
@@ -21,6 +21,14 @@ def test_saves_and_loads_the_points(tmp_path):
     assert [time for time, _ in recording.frames] == [0, 0.5]
     assert recording.frames[0][1] == []
     np.testing.assert_allclose(recording.frames[1][1][1], hand + 100, atol=0.051)
+
+
+def test_loads_a_recording_with_the_corners_in_the_first_line(tmp_path):
+    path = tmp_path / "hands.jsonl"
+    path.write_text('{"size":[4,3],"corners":[[1,2]]}\n{"time":0,"hands":[]}\n')
+    recording = load_recording(path)
+    np.testing.assert_allclose(recording.corners, [[1, 2]])
+    assert recording.frames == [(0, [])]
 
 
 def test_does_not_replace_a_recording(tmp_path, capsys):
@@ -35,7 +43,6 @@ def test_does_not_replace_a_recording(tmp_path, capsys):
 
 @pytest.mark.parametrize("rotate", [False, True], ids=["normal", "turned around"])
 def test_window_records_what_the_camera_sees(tmp_path, monkeypatch, rotate):
-    monkeypatch.setattr(virtual_keyboard, "default_path", lambda: tmp_path / "place.json")
     seen = np.full((21, 2), (300.0, 200.0))
 
     class Camera:

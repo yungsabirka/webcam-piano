@@ -1,8 +1,8 @@
 """Saves the movements of the hands to a file, as points only and never as video.
 
-The first line holds the picture's size and the virtual keyboard's corners. Every other line
-holds one image: its time in seconds and the 21 points of each hand, in pixels as the camera
-sees them, whichever way round the window shows them.
+The first line holds the picture's size. Every other line holds one image: its time in seconds,
+the 21 points of each hand, and the virtual keyboard's corners if they have changed. All points
+are in pixels as the camera sees them, whichever way round the window shows them.
 """
 
 import json
@@ -15,7 +15,7 @@ import numpy as np
 @dataclass(frozen=True)
 class Recording:
     size: tuple[int, int]
-    corners: np.ndarray | None  # in pixels, or None if the printed keyboard was used
+    corners: np.ndarray | None  # the last ones in pixels, or None without a virtual keyboard
     frames: list[tuple[float, list[np.ndarray]]]
 
 
@@ -25,6 +25,7 @@ class Recorder:
     def __init__(self, path: Path):
         self._file = path.open("x", encoding="utf-8")
         self._start: float | None = None
+        self._corners: list | None = None
 
     def __enter__(self) -> "Recorder":
         return self
@@ -41,10 +42,13 @@ class Recorder:
     ) -> None:
         if self._start is None:
             self._start = time
-            corners = None if corners is None else corners.round(1).tolist()
-            self._write({"size": size, "corners": corners})
+            self._write({"size": size})
         points = [hand.round(1).tolist() for hand in hands]
-        self._write({"time": round(time - self._start, 4), "hands": points})
+        line = {"time": round(time - self._start, 4), "hands": points}
+        rounded = None if corners is None else corners.round(1).tolist()
+        if rounded != self._corners:
+            self._corners = line["corners"] = rounded
+        self._write(line)
 
     def _write(self, line: dict) -> None:
         self._file.write(json.dumps(line, separators=(",", ":")) + "\n")
@@ -52,10 +56,8 @@ class Recorder:
 
 def load_recording(path: Path) -> Recording:
     with path.open(encoding="utf-8") as file:
-        first = json.loads(next(file))
-        frames = [
-            (line["time"], [np.array(hand) for hand in line["hands"]])
-            for line in map(json.loads, file)
-        ]
-    corners = first["corners"]
-    return Recording(tuple(first["size"]), None if corners is None else np.array(corners), frames)
+        first, *lines = map(json.loads, file)
+    frames = [(line["time"], [np.array(hand) for hand in line["hands"]]) for line in lines]
+    # Older recordings hold the corners in the first line.
+    known = [line["corners"] for line in (first, *lines) if line.get("corners")]
+    return Recording(tuple(first["size"]), np.array(known[-1]) if known else None, frames)

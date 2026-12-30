@@ -1,43 +1,56 @@
 """A keyboard that the app draws on the table, and that the mouse can move and resize."""
 
-import json
-from pathlib import Path
-
 import cv2
 import numpy as np
 
 from webcam_piano.calibration import Page
-from webcam_piano.model import default_path as model_path
 
 KEYBOARD_CORNERS = [(0, 0), (1, 0), (1, 1), (0, 1)]
-# Where those corners start, as a share of the camera's picture. The webcam faces the player,
+# A place to use without a table, as shares of the camera's picture. The webcam faces the player,
 # so the black keys are at the bottom, the low notes on the right, and the far end is narrower.
 DEFAULT_CORNERS = [(0.80, 0.87), (0.20, 0.87), (0.26, 0.50), (0.74, 0.50)]
 GRIP = 0.03  # how close to a corner the mouse grabs it, as a share of the picture's width
 SMALLEST_AREA = 0.01  # as a share of the picture
 
 
-def default_path() -> Path:
-    return model_path().with_name("virtual_keyboard.json")
-
-
 class VirtualKeyboard:
     """Its place is kept as the camera sees it, so it stays put when the picture is turned."""
 
-    def __init__(self, path: Path | None = None):
-        self._path = path or default_path()
-        self._corners = self._load()
+    def __init__(self):
+        self._corners: np.ndarray | None = None
         self._grabbed: int | str | None = None
         self._mouse = np.zeros(2)
+        self.is_held_in_place = False  # after the player has moved or resized it
+
+    @property
+    def is_placed(self) -> bool:
+        return self._corners is not None
+
+    def place(self, corners) -> None:
+        """Put the keyboard somewhere, or take it away with None."""
+        if corners is not None:
+            corners = np.array(corners, float)
+            if not _is_usable(corners):
+                corners = None
+        self._corners = corners
+        self._grabbed = None
+
+    def find_again(self) -> None:
+        self.place(None)
+        self.is_held_in_place = False
 
     def corners(self, rotated: bool = False) -> np.ndarray:
         return 1 - self._corners if rotated else self._corners
 
-    def page(self, width: int, height: int, rotated: bool = False) -> Page:
+    def page(self, width: int, height: int, rotated: bool = False) -> Page | None:
+        if not self.is_placed:
+            return None
         return Page(KEYBOARD_CORNERS, self.corners(rotated) * (width, height))
 
     def grab(self, x: float, y: float) -> None:
         """Start dragging a corner or the whole keyboard. Takes a place in the camera's picture."""
+        if not self.is_placed:
+            return
         self._mouse = np.array([x, y])
         distances = np.linalg.norm(self._corners - self._mouse, axis=1)
         if distances.min() < GRIP:
@@ -59,38 +72,19 @@ class VirtualKeyboard:
         if _is_usable(corners):
             self._corners = corners
             self._mouse = self._mouse + change
+            self.is_held_in_place = True
 
     def release(self) -> None:
-        if self._grabbed is not None:
-            self._grabbed = None
-            self._save()
+        self._grabbed = None
 
     def resize(self, factor: float) -> None:
+        if not self.is_placed:
+            return
         center = self._corners.mean(axis=0)
         corners = center + (self._corners - center) * factor
         if _is_usable(corners):
             self._corners = corners
-            self._save()
-
-    def reset(self) -> None:
-        self._corners = np.array(DEFAULT_CORNERS)
-        self._save()
-
-    def _load(self) -> np.ndarray:
-        try:
-            corners = np.array(json.loads(self._path.read_text()), float)
-        except (OSError, ValueError, TypeError):
-            return np.array(DEFAULT_CORNERS)
-        if corners.shape != (4, 2) or not _is_usable(corners):
-            return np.array(DEFAULT_CORNERS)
-        return corners
-
-    def _save(self) -> None:
-        try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._path.write_text(json.dumps(self._corners.tolist()))
-        except OSError:
-            pass  # The keyboard still works. It only starts at its old place next time.
+            self.is_held_in_place = True
 
 
 def _is_usable(corners: np.ndarray) -> bool:
