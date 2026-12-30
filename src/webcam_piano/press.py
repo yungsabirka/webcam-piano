@@ -28,7 +28,7 @@ class PressSettings:
     longest_fall: float = 1.0  # a longer one is a whole arm that moves
     speed: float = 1.2  # the lowest top speed of that fall, per second
     stop: float = 0.5  # the fall ends when the speed drops to this share of the top speed
-    lift: float = 0.14  # how far the finger rises before the note ends
+    lift: float = 0.1  # how far the finger rises before the note ends
     lift_time: float = 0.6  # seconds that this may take
     lift_steep: float = 0.7  # how much it has to rise compared to its movement sideways
     slide: float = 0.2  # the way along the keys in that time that is not just drifting
