@@ -241,3 +241,22 @@ def test_a_finger_that_trembles_at_an_edge_keeps_its_key():
 
     _, calls = play_notes(hands_at, 3.5)
     assert len(calls) == 2
+
+
+def test_the_index_finger_plays_when_the_middle_one_falls_just_a_little_farther():
+    def hands_at(time):
+        height = tap(time, 0.7, fall=0.2)
+        heights = [20, 12 + height * 0.4, 10 + height / 2, 20, 20]
+        return [spread_hand(200 + 3 * (20 - height), heights)]
+
+    assert pressed_fingers(hands_at, 1.5) == [1]
+
+
+def test_a_resting_middle_finger_does_not_slide():
+    def hands_at(time):
+        x = 950 - np.clip(time - 1, 0, 1) * 200
+        heights = [20, 20, tap(time, 0.7, hold=2), 20, 20]
+        return [spread_hand(240, heights, palm_x=x)]
+
+    _, calls = play_notes(hands_at, 3.5)
+    assert calls == [("press", 60), ("release", 60)]

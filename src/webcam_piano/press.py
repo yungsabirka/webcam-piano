@@ -3,7 +3,8 @@
 One camera cannot measure how far a finger is above the table. But the webcam looks down at the
 hands, so a falling fingertip moves down in its picture. A press is a quick fall that suddenly
 stops. Many people move the whole hand when they tap, so all fingertips fall
-together. Then only the one that falls the most plays, which is the one that points down.
+together. Then only one of them plays. That is the index finger, unless another one clearly falls
+farther than the rest of its hand.
 """
 
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ import numpy as np
 
 from webcam_piano.tracker import FINGERTIPS
 
+INDEX = 1  # among the fingers of a hand, counted from the thumb
 INDEX_KNUCKLE, MIDDLE_KNUCKLE, LITTLE_KNUCKLE = 5, 9, 17
 
 
@@ -29,6 +31,8 @@ class PressSettings:
     steep: float = 1.0  # how much the finger has to fall compared to its movement sideways
     jump: float = 0.8  # a longer way between two images is a mistake of the tracking
     alone: float = 0.12  # seconds after a press in which no other finger of that hand plays
+    index_bonus: float = 0.1  # added to the index finger's fall when fingers are compared
+    apart: float = 0.15  # how much farther than the rest another finger has to fall
     settle: float = 0.5  # seconds that a new hand has to be seen before it can play
     lost: float = 0.25  # seconds until a hand that is not seen any more lets go
 
@@ -74,6 +78,7 @@ class Finger:
         self._jumped = False
         self._lowest = 0.0  # the lowest place since the press
         self.tip = tip  # in pixels
+        self.can_slide = False
         self.is_down = False
 
     @property
@@ -140,6 +145,8 @@ class Hand:
         self._pressed_at = -np.inf
         self.place = points[MIDDLE_KNUCKLE]
         self.fingers = [Finger(settings, points[tip]) for tip in FINGERTIPS]
+        # The other fingers often lie on the keys and drift.
+        self.fingers[INDEX].can_slide = True
 
     def update(self, points: np.ndarray, time: float, down: int) -> list[Event]:
         self.place, self.seen = points[MIDDLE_KNUCKLE], time
@@ -155,11 +162,22 @@ class Hand:
             events += self._choose(taps, time)
         return events
 
+    def _score(self, finger: Finger, free: list[Finger]) -> float:
+        if finger is self.fingers[INDEX]:
+            return finger.fall + self._settings.index_bonus
+        rest = [other.fall for other in free if other is not finger]
+        clear = not rest or finger.fall - np.median(rest) >= self._settings.apart
+        return finger.fall if clear else -np.inf
+
     def _choose(self, taps: list[Finger], time: float) -> list[Event]:
-        """When the whole hand falls, only the finger that falls the most has tapped."""
-        leader = max(
-            (finger for finger in self.fingers if not finger.is_down), key=lambda f: f.fall
-        )
+        """When the whole hand falls, find the one finger that has tapped."""
+        free = [finger for finger in self.fingers if not finger.is_down]
+        scores = {finger: self._score(finger, free) for finger in free}
+        leader = max(free, key=scores.get)
+        if scores[leader] == -np.inf:
+            for finger in taps:
+                finger.start_again()
+            return []
         may_play = (
             time - self._first_seen >= self._settings.settle
             and time - self._pressed_at >= self._settings.alone

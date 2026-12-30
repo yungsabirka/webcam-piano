@@ -29,8 +29,10 @@ class Player:
             self._slide(page)
 
     def _slide(self, page: Page) -> None:
-        """Let a finger that is down play the next key when it moves there."""
+        """Let an index finger that is down play the next key when it moves there."""
         for finger, key in list(self._held.items()):
+            if not finger.can_slide:
+                continue
             now = self._key_under(finger, page, key)
             if now == key or now is None:
                 self._next.pop(finger, None)

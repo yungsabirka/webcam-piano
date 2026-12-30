@@ -18,12 +18,13 @@ from webcam_piano.press import PressDetector, PressSettings
 from webcam_piano.tracker import FINGERTIPS
 
 GRID = {
-    "fall": (0.15, 0.19, 0.23),
-    "speed": (0.8, 1.0, 1.2, 1.6),
-    "stop": (0.4, 0.5, 0.6),
-    "lift": (0.1, 0.14, 0.18),
-    "jump": (0.5, 0.8, 9.0),
-    "alone": (0.12, 0.25),
+    "fall": (0.19, 0.23),
+    "speed": (0.8, 1.2),
+    "stop": (0.5,),
+    "lift": (0.1, 0.14),
+    "jump": (0.5, 0.8),
+    "index_bonus": (0.05, 0.1, 0.2),
+    "apart": (0.1, 0.15, 0.2, 0.3),
     "steep": (1.0, 1.4),
 }
 QUIET_STEPS = ("hover", "rest")

@@ -40,7 +40,7 @@ A window shows the webcam and the points it follows on your hands. Tilt the lapt
 3. Open your fingers. The piano stays there.
 4. Press **Space** to start playing.
 
-Tap the table with any finger to play. When the whole hand comes down, only the finger that falls the most plays. The key turns green until you lift the finger. Keep the finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
+Tap the table with any finger to play. When the whole hand comes down, the index finger plays, unless another finger clearly moves more. The key turns green until you lift the finger. Keep an index finger down and slide it to play the next keys. The keys under your index fingers are yellow. The piano stays fixed while you play.
 
 The first start downloads the hand tracking model (8 MB, from Google). The video stays on your computer.
 
