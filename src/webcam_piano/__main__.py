@@ -175,6 +175,19 @@ def save_keyboard(path: Path) -> int:
     return 0
 
 
+def open_speaker():
+    """Return a Speaker, or None if this computer has no sound output."""
+    import sounddevice as sd
+
+    from webcam_piano.synth import Speaker
+
+    try:
+        return Speaker()
+    except sd.PortAudioError as error:
+        print(f"Playing without sound: {error}", file=sys.stderr)
+        return None
+
+
 def show_camera(
     index: int, rotate: bool, device: str, use_paper: bool, record_to: str | None
 ) -> int:
@@ -195,13 +208,16 @@ def show_camera(
             print("Checking whether the GPU is faster...")
             device = choose_device(model)
         print(f"Hand tracking runs on the {device.upper()}.")
+        speaker = open_speaker()
         recorder = Recorder(Path(record_to)) if record_to else None
         with (
+            speaker or nullcontext(),
             recorder or nullcontext(),
             Camera(open_capture(index)) as camera,
             HandTracker(model, device) as tracker,
         ):
-            viewer.run(camera, tracker, rotate, use_paper, recorder)
+            synth = speaker.synth if speaker else None
+            viewer.run(camera, tracker, rotate, use_paper, recorder, synth)
     except (CameraError, OSError, RuntimeError) as error:
         print(error, file=sys.stderr)
         return 1

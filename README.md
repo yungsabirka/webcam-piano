@@ -2,7 +2,7 @@
 
 Play a virtual piano keyboard on a table, using a laptop webcam to follow your fingers.
 
-The project is at an early stage. For now, the app follows your hands and shows which key your index fingers are on. The piano can be played with the mouse and keyboard, but not with your fingers yet.
+The project is at an early stage. You can play one octave with both index fingers. Telling a press from a hovering finger is not tuned yet, so some notes may be missed or play by mistake.
 
 ## Install on Windows
 
@@ -33,7 +33,7 @@ Tilt the laptop screen forward until the webcam sees your hands on the table, th
 .\.venv\Scripts\webcam-piano
 ```
 
-A window shows the webcam with a piano keyboard drawn on the table and 21 points on each hand. The key under each index finger lights up. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
+A window shows the webcam with a piano keyboard drawn on the table and 21 points on each hand. The key under each index finger turns yellow. Tap the table to play it, and it turns green until you lift the finger. The first start downloads the hand tracking model (8 MB) from Google. The video stays on your computer.
 
 At the start, the app checks whether hand tracking is faster on the GPU or the CPU and uses the faster one. If the GPU does not work, it uses the CPU.
 

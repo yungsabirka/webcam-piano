@@ -129,3 +129,35 @@ def test_paper_mode_asks_for_the_page():
     assert image[:, 400:].max() == 0
     window.on_mouse(cv2.EVENT_LBUTTONDOWN, 5, 5, 0)
     assert window.on_key(ord("+"))
+
+
+@pytest.mark.parametrize("rotate", [False, True], ids=["normal", "turned around"])
+def test_a_tap_plays_the_key_and_turns_it_green(rotate):
+    class Synth:
+        notes = []
+
+        def press(self, note):
+            self.notes.append(note)
+
+        def release(self, note):
+            self.notes.append(-note)
+
+    window = Window(rotate, synth=Synth())
+    key = KEYS[0]
+    landed = hand_on(window, key)
+    side = -1 if rotate else 1  # which way a falling finger moves in the picture
+    landed[5] = landed[8] - (0, side * 90)
+    landed[17] = landed[5] + (120, 0)
+    heights = [24] * 10 + [18, 8, 0] + [0] * 10
+    Synth.notes.clear()
+    for number, height in enumerate(heights):
+        hand = landed.copy()
+        hand[8] -= (0, side * height)
+        image = np.full((720, 1280, 3), 100, np.uint8)
+        window.draw(image, [hand], [], time=1 + number / 30)
+    assert Synth.notes == [key.note]
+    x, y = np.rint(window.keyboard.page(*SIZE, rotate).to_image([(0.03, 0.72)])[0]).astype(int)
+    blue, green, red = image[y, x].astype(int)
+    assert green > red + 40 and green > blue + 40
+    window.on_key(ord("r"))
+    assert Synth.notes == [key.note, -key.note]
