@@ -52,6 +52,11 @@ def main(argv: list[str] | None = None) -> int:
         help="ask for some movements and save a video of the window, to show what goes wrong",
     )
     parser.add_argument(
+        "--microphone",
+        action="store_true",
+        help="with --record-test: also save the sound, to find out whether taps can be heard",
+    )
+    parser.add_argument(
         "--print-keyboard",
         nargs="?",
         const="keyboard.pdf",
@@ -64,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.record_test and (args.paper or args.record):
         parser.error("--record-test cannot be combined with --paper or --record")
+    if args.microphone and not args.record_test:
+        parser.error("--microphone only works together with --record-test")
     if args.check:
         return check()
     if args.camera_test:
@@ -75,7 +82,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.device_test:
         return test_devices()
     return show_camera(
-        args.camera, args.rotate, args.device, args.paper, args.record, args.record_test
+        args.camera,
+        args.rotate,
+        args.device,
+        args.paper,
+        args.record,
+        args.record_test,
+        args.microphone,
     )
 
 
@@ -198,6 +211,19 @@ def open_speaker():
         return None
 
 
+def open_microphone(path: Path):
+    """Return a SoundSaver, or None if there is no microphone or Windows does not allow it."""
+    import sounddevice as sd
+
+    from webcam_piano.microphone import SoundSaver
+
+    try:
+        return SoundSaver(path)
+    except sd.PortAudioError as error:
+        print(f"Recording without sound: {error}", file=sys.stderr)
+        return None
+
+
 def show_camera(
     index: int,
     rotate: bool,
@@ -205,6 +231,7 @@ def show_camera(
     use_paper: bool,
     record_to: str | None,
     record_test: bool = False,
+    use_microphone: bool = False,
 ) -> int:
     # Imported here so that --check can still report a library that fails to load.
     from webcam_piano import viewer
@@ -226,28 +253,45 @@ def show_camera(
             device = choose_device(model)
         print(f"Hand tracking runs on the {device.upper()}.")
         speaker = open_speaker()
-        test = video = clean_video = None
+        test = video = clean_video = sound = None
         if record_test:
             folder = Path("recordings", datetime.now().strftime("%Y-%m-%d_%H-%M-%S")).resolve()
             folder.mkdir(parents=True)
             record_to = folder / "hands.jsonl"
             test, video = GuidedTest(), VideoSaver(folder / "video.mp4")
-            clean_video = VideoSaver(folder / "camera.mp4")
+            clean_video = VideoSaver(folder / "camera.mp4", frame_rate=30)
+            sound = open_microphone(folder / "sound.wav") if use_microphone else None
         recorder = Recorder(Path(record_to)) if record_to else None
         with (
             speaker or nullcontext(),
             recorder or nullcontext(),
             video or nullcontext(),
             clean_video or nullcontext(),
+            sound or nullcontext(),
             Camera(open_capture(index)) as camera,
             HandTracker(model, device) as tracker,
         ):
             synth = speaker.synth if speaker else None
             viewer.run(
-                camera, tracker, rotate, use_paper, recorder, synth, test, video, clean_video
+                camera,
+                tracker,
+                rotate,
+                use_paper,
+                recorder,
+                synth,
+                test,
+                video,
+                clean_video,
+                sound,
             )
         if video and video.failed:
             print("The video could not be saved, only the points on the hands.", file=sys.stderr)
+        if sound and sound.is_silent:
+            print(
+                "The microphone heard nothing. Allow desktop apps to use it in the Windows "
+                "settings, under Privacy & security > Microphone.",
+                file=sys.stderr,
+            )
         if test:
             print(f"Saved the test in {folder}")
     except (CameraError, OSError, RuntimeError) as error:

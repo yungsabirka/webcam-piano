@@ -15,8 +15,9 @@ class Step:
 STEPS = (
     Step("hover", "Hold your hands above the piano. Do not touch it", 8),
     Step("tap one key", "Tap one white key 10 times, slowly, with one index finger", 20),
+    Step("tap gently", "Tap one white key 8 times, as gently as you can", 16),
     Step("tap all keys", "Tap each white key once, from one side to the other", 20),
-    Step("tap each finger", "Tap with each finger in turn, from the thumb to the little one", 20),
+    Step("tap each finger", "Tap twice with each finger, from the thumb to the little one", 24),
     Step("slide", "Press one key and slide your index finger along the others", 12),
     Step("rest", "Rest your fingers on the piano without playing", 8),
 )

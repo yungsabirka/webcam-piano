@@ -1,9 +1,10 @@
 """Saves the movements of the hands to a file, as points only and never as video.
 
-The first line holds the picture's size. Every other line holds one image: its time in seconds,
-the 21 points of each hand, and what has changed since the image before: the virtual keyboard's
-corners, the notes being played, and in a guided test the step. All points
-are in pixels as the camera sees them, whichever way round the window shows them.
+The first line holds the picture's size, and the time from time.perf_counter() at the start. Every
+other line holds one image: its time in seconds, the 21 points of each hand, and what has changed
+since the image before: the virtual keyboard's corners, the notes being played, and in a guided test
+the step. All points are in pixels as the camera sees them, whichever way round the window shows
+them.
 """
 
 import json
@@ -44,7 +45,7 @@ class Recorder:
     ) -> None:
         if self._start is None:
             self._start = time
-            self._write({"size": size})
+            self._write({"size": size, "clock": time})
         points = [hand.round(1).tolist() for hand in hands]
         line = {"time": round(time - self._start, 4), "hands": points}
         details["corners"] = None if corners is None else corners.round(1).tolist()

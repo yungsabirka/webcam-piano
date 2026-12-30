@@ -67,6 +67,17 @@ def test_video_keeps_the_real_speed(tmp_path, rate):
     assert sum(level > 100 for level in levels) == pytest.approx(FRAME_RATE, abs=2)
 
 
+def test_no_image_appears_before_its_time(tmp_path):
+    with VideoSaver(tmp_path / "video.mp4", frame_rate=30) as video:
+        for number in range(11):  # 10 images per second, each brighter than the last one
+            video.add(np.full((720, 1280, 3), 20 * number, np.uint8), 5 + number / 10)
+    capture = cv2.VideoCapture(str(tmp_path / "video.mp4"))
+    numbers = []
+    while (result := capture.read())[0]:
+        numbers.append(round(result[1].mean() / 20))
+    assert numbers == [number for number in range(10) for _ in range(3)] + [10]
+
+
 def test_window_records_the_steps(tmp_path, monkeypatch):
     class Camera:
         def next_frame(self, after):
@@ -94,3 +105,8 @@ def test_window_records_the_steps(tmp_path, monkeypatch):
 def test_cannot_be_combined_with_paper():
     with pytest.raises(SystemExit):
         main(["--record-test", "--paper"])
+
+
+def test_the_microphone_is_only_for_a_test():
+    with pytest.raises(SystemExit):
+        main(["--microphone"])

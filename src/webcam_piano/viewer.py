@@ -12,6 +12,7 @@ from webcam_piano.camera import HAS_SETTINGS, Camera
 from webcam_piano.guided_test import GuidedTest
 from webcam_piano.hands import hand_mask
 from webcam_piano.keyboard import KEYS, Key, key_at, visible_outline
+from webcam_piano.microphone import SoundSaver
 from webcam_piano.paper import MARKS
 from webcam_piano.placing import FingerPlacer
 from webcam_piano.player import Player
@@ -34,6 +35,7 @@ TABLE_EDGE = 0.42  # where the far edge of the table should be, as a share of th
 # A webcam gets slow when it needs a long exposure. Taps are hard to see with so few images.
 SLOW_CAMERA = "Too dark: turn on a lamp"
 SLOW_FRAME_RATE = 20
+MUTE = "The microphone hears nothing"
 PANEL_WIDTH = 400
 KEY_ESCAPE = 27
 KEY_ENTER = 13
@@ -162,7 +164,7 @@ def draw_status(image: np.ndarray, lines: list[str], at_bottom: bool = False) ->
             (12, 30 * row),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.7,
-            TOUCHED_COLOR if line == SLOW_CAMERA else (255, 255, 255),
+            TOUCHED_COLOR if line in (SLOW_CAMERA, MUTE) else (255, 255, 255),
             1,
             cv2.LINE_AA,
         )
@@ -375,6 +377,7 @@ def run(
     test: GuidedTest | None = None,
     video: VideoSaver | None = None,
     clean_video: VideoSaver | None = None,
+    sound: SoundSaver | None = None,
 ) -> None:
     """Show the camera until the user presses Q or Esc, or closes the window."""
     frame_rate = FrameRate()
@@ -406,6 +409,8 @@ def run(
                 f"{frame_rate.value:.0f} FPS at {width}x{height}{recording}",
                 f"{tracker.device.upper()}: {tracking_ms:.0f} ms, hands: {len(hands)}",
             ]
+            if sound:
+                status.append(MUTE if sound.is_silent else "The microphone is on")
             if is_camera_slow(frame_rate.value, tracking_ms):
                 status.append(SLOW_CAMERA)
             window.draw(image, hands, status, frame.time)

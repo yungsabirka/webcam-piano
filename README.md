@@ -78,6 +78,7 @@ If the app then loses your hands, turn the setting on again and use a lamp.
 | `--paper` | Uses the printed keyboard instead of the virtual one |
 | `--record FILE` | Saves the movements of your hands to a new file, as points and not as video |
 | `--record-test` | Asks for some movements and records them, see below |
+| `--microphone` | Together with `--record-test`: also saves what the microphone hears |
 | `--print-keyboard` | Saves the keyboard to print as `keyboard.pdf` |
 | `--device gpu` or `--device cpu` | Skips the speed check at the start and uses this one for hand tracking |
 | `--device-test` | Compares hand tracking on the GPU and the CPU |
@@ -89,9 +90,11 @@ If the app then loses your hands, turn the setting on again and use a lamp.
 .\.venv\Scripts\webcam-piano --record-test
 ```
 
-Place the piano and press **Space**. The window then tells you what to do, step by step, for almost two minutes. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
+Place the piano and press **Space**. The window then tells you what to do, step by step, for a little over two minutes. At the end, show what goes wrong and press **Esc**. Press **Enter** to skip a step.
 
-The test is saved in a new folder in `recordings`: a video of the window and one of the plain camera picture, both without sound, and a file with the points on your hands and the notes that played. The videos show whatever the camera sees, so look at them before you share them. Nothing is uploaded.
+To find out whether the microphone can hear your taps, add `--microphone`. It records everything it hears during the test, also voices. Without this option, the app never uses the microphone.
+
+The test is saved in a new folder in `recordings`: a video of the window and one of the plain camera picture, both without sound, and a file with the points on your hands and the notes that played. With `--microphone`, the sound is in a file of its own. Look at the videos and listen to the sound before you share them. Nothing is uploaded.
 
 ### Try the piano sound
 
