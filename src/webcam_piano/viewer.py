@@ -34,6 +34,7 @@ TABLE_EDGE = 0.42  # where the far edge of the table should be, as a share of th
 # A webcam gets slow when it needs a long exposure. Taps are hard to see with so few images.
 SLOW_CAMERA = "Too dark: turn on a lamp"
 SLOW_FRAME_RATE = 20
+PANEL_WIDTH = 400
 KEY_ESCAPE = 27
 KEY_ENTER = 13
 
@@ -152,7 +153,7 @@ def keys_under_index_fingers(page: Page, hands: list[np.ndarray]) -> list[Key]:
 def draw_status(image: np.ndarray, lines: list[str], at_bottom: bool = False) -> None:
     # A dark panel keeps the text readable on any background.
     height = 30 * len(lines) + 12
-    panel = image[-height:, :400] if at_bottom else image[:height, :400]
+    panel = image[-height:, :PANEL_WIDTH] if at_bottom else image[:height, :PANEL_WIDTH]
     panel[:] = panel // 4
     for row, line in enumerate(lines, start=1):
         cv2.putText(
@@ -190,15 +191,23 @@ def draw_guide(image: np.ndarray, rotated: bool = False) -> None:
         )
 
 
-def draw_hint(image: np.ndarray, text: str, at_top: bool = False) -> None:
-    """Say in large letters what to do next, at the end of the picture without the panel."""
-    height, width = image.shape[:2]
-    (text_width, text_height), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)
-    top = 0 if at_top else height - text_height - 32
-    strip = image[max(top, 0) : top + text_height + 32]
+def draw_hint(image: np.ndarray, text: str, at_bottom: bool = False) -> None:
+    """Say in large letters what to do next, beside the panel and so away from the keys."""
+    font, size, line_height, margin = cv2.FONT_HERSHEY_SIMPLEX, 0.9, 36, 16
+    area = image[:, PANEL_WIDTH:]
+    lines = [""]
+    for word in text.split():
+        longer = f"{lines[-1]} {word}".strip()
+        if cv2.getTextSize(longer, font, size, 2)[0][0] <= area.shape[1] - 2 * margin:
+            lines[-1] = longer
+        else:
+            lines.append(word)
+    height = line_height * len(lines) + margin
+    strip = area[-height:] if at_bottom else area[:height]
     strip[:] = strip // 4
-    place = (max((width - text_width) // 2, 8), text_height + 16)
-    cv2.putText(strip, text, place, cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+    for row, line in enumerate(lines, start=1):
+        place = (margin, line_height * row - 4)
+        cv2.putText(strip, line, place, font, size, (255, 255, 255), 2, cv2.LINE_AA)
 
 
 class Window:
@@ -254,7 +263,7 @@ class Window:
             for hand in hands:
                 draw_hand(image, hand)
         if hint := self._what_to_do():
-            draw_hint(image, hint, at_top=self.rotate)
+            draw_hint(image, hint, at_bottom=self.rotate)
         # Keep the panel at the end where the hands and not the keys are.
         draw_status(image, [*status, *self._help(page, pressed)], at_bottom=self.rotate)
 
