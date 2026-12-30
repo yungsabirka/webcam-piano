@@ -9,6 +9,28 @@ import sounddevice as sd
 
 from webcam_piano.synth import windows_device
 
+RAW = 1  # PortAudio's name for it is eStreamOptionRaw
+
+
+def microphone_settings(is_plain: bool = True) -> dict:
+    """The settings of a sounddevice stream for the usual microphone.
+
+    With `is_plain`, Windows does not clean the sound for calls. Otherwise it takes taps on the
+    table for noise and removes them, together with the piano from the loudspeaker.
+    """
+    device, settings = windows_device("input")
+    if is_plain and settings is not None:
+        # sounddevice has no option for this. A device that cannot do it ignores it.
+        settings._streaminfo.streamOption = RAW
+    microphone = sd.query_devices(device, "input")
+    return {
+        "device": device,
+        "samplerate": int(microphone["default_samplerate"]),
+        # Two of them may also tell on which side a tap was.
+        "channels": min(microphone["max_input_channels"], 2),
+        "extra_settings": settings,
+    }
+
 
 class SoundSaver:
     """Use as a context manager. Writes `path`, and beside it a JSON file with the start time.
@@ -18,29 +40,22 @@ class SoundSaver:
     """
 
     def __init__(self, path: Path):
-        device, settings = windows_device("input")
-        microphone = sd.query_devices(device, "input")
-        rate = int(microphone["default_samplerate"])
-        # Two of them may also tell on which side a tap was.
-        channels = min(microphone["max_input_channels"], 2)
+        settings = microphone_settings()
         self._path = path
-        self._rate = rate
+        self._rate = settings["samplerate"]
         self._started: float | None = None
         self._gaps = 0
         self.is_silent = True  # which can mean that Windows does not allow it
         self._stream = sd.InputStream(
-            samplerate=rate,
-            device=device,
-            channels=channels,
             dtype="int16",
             latency="high",  # being late does not matter here, but gaps do
             callback=self._save,
-            extra_settings=settings,
+            **settings,
         )
         self._file = wave.open(str(path), "wb")
-        self._file.setnchannels(channels)
+        self._file.setnchannels(settings["channels"])
         self._file.setsampwidth(2)
-        self._file.setframerate(rate)
+        self._file.setframerate(self._rate)
 
     def __enter__(self) -> "SoundSaver":
         self._stream.start()

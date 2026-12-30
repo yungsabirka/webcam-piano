@@ -57,6 +57,11 @@ def main(argv: list[str] | None = None) -> int:
         help="with --record-test: also save the sound, to find out whether taps can be heard",
     )
     parser.add_argument(
+        "--microphone-test",
+        action="store_true",
+        help="find out in half a minute whether the microphone hears taps on the table",
+    )
+    parser.add_argument(
         "--print-keyboard",
         nargs="?",
         const="keyboard.pdf",
@@ -75,6 +80,8 @@ def main(argv: list[str] | None = None) -> int:
         return check()
     if args.camera_test:
         return test_camera(args.camera)
+    if args.microphone_test:
+        return test_microphone()
     if args.piano:
         return show_piano()
     if args.print_keyboard:
@@ -146,6 +153,27 @@ def test_camera(index: int) -> int:
             print(row.format(backend, asked, exposure, got, f"{rate:.1f}", brightness))
             worked = True
     return 0 if worked else 1
+
+
+def test_microphone() -> int:
+    import sounddevice as sd
+
+    from webcam_piano.microphone_test import run_test
+
+    speaker = open_speaker()
+    try:
+        with speaker or nullcontext():
+            hears_taps = run_test(new_folder("microphone_"), speaker.synth if speaker else None)
+    except sd.PortAudioError as error:
+        print(f"Could not use the microphone: {error}", file=sys.stderr)
+        return 1
+    return 0 if hears_taps else 1
+
+
+def new_folder(prefix: str = "") -> Path:
+    """The place for a recording that starts now."""
+    name = prefix + datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    return Path("recordings", name).resolve()
 
 
 def test_devices() -> int:
@@ -255,7 +283,7 @@ def show_camera(
         speaker = open_speaker()
         test = video = clean_video = sound = None
         if record_test:
-            folder = Path("recordings", datetime.now().strftime("%Y-%m-%d_%H-%M-%S")).resolve()
+            folder = new_folder()
             folder.mkdir(parents=True)
             record_to = folder / "hands.jsonl"
             test, video = GuidedTest(), VideoSaver(folder / "video.mp4")
